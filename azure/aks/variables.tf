@@ -364,6 +364,17 @@ variable "existing_vnet_id" {
   }
 }
 
+variable "redis_private_dns_zone_link_name" {
+  description = "Name of the virtual network link from the privatelink.redis.azure.net private DNS zone to the VNet. Defaults to \"<vnet name>-redis-dns-link\". Changing it replaces the link."
+  type        = string
+  default     = null
+
+  validation {
+    condition     = var.redis_private_dns_zone_link_name == null || can(regex("^[A-Za-z0-9]([A-Za-z0-9_.-]{0,78}[A-Za-z0-9_])?$", var.redis_private_dns_zone_link_name))
+    error_message = "redis_private_dns_zone_link_name must be 1-80 characters of letters, digits, underscores, periods and hyphens, start with a letter or digit, and end with a letter, digit or underscore."
+  }
+}
+
 variable "existing_route_table_id" {
   description = "Resource ID of an existing route table to associate with the AKS node pool subnets. When set, the cluster is configured with outbound_type=userDefinedRouting and the AKS-managed outbound public IP is removed. The route table must contain a default route (0.0.0.0/0) to a network virtual appliance (e.g. a firewall) and that appliance must permit AKS-required outbound FQDNs (https://learn.microsoft.com/en-us/azure/aks/limit-egress-traffic)."
   type        = string
