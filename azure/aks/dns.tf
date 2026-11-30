@@ -41,7 +41,7 @@ resource "azurerm_private_dns_zone_virtual_network_link" "postgres" {
 }
 
 resource "azurerm_private_dns_zone_virtual_network_link" "redis" {
-  name                  = "${local.resolved_vnet_name}-redis-dns-link"
+  name                  = coalesce(var.redis_private_dns_zone_link_name, "${local.resolved_vnet_name}-redis-dns-link")
   resource_group_name   = azurerm_resource_group.rg.name
   private_dns_zone_name = azurerm_private_dns_zone.redis.name
   virtual_network_id    = local.resolved_vnet_id

@@ -87,6 +87,7 @@ Use an owner-approved, deployment-specific activation and rollback procedure; pr
 | `network_plugin_mode` | `overlay` or `flat`; changing it replaces the cluster | `"overlay"` |
 | `pod_cidr` | Pod range in overlay mode | `"192.168.0.0/16"` |
 | `existing_vnet_id` | Carve subnets inside an existing VNet | `null` |
+| `redis_private_dns_zone_link_name` | Name of the Redis private DNS zone VNet link; changing it replaces the link | `null` (`<vnet name>-redis-dns-link`) |
 | `existing_route_table_id` | Associate node subnets with an existing route table and use UDR egress | `null` |
 | `aks_node_pools` | Node pool overrides, merged with the defaults | `{}` |
 | `zones` | Availability zones for the node pools | `null` (all zones in the region) |
