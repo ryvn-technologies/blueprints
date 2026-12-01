@@ -8,5 +8,9 @@ terraform {
       # 6.57.0 cross-wires concurrent AWS API requests; 6.57.1 fixes it.
       version = ">= 6.15.0, != 6.57.0, < 7.0.0"
     }
+    time = {
+      source  = "hashicorp/time"
+      version = ">= 0.9.0"
+    }
   }
 }
