@@ -133,6 +133,25 @@ resource "aws_iam_role_policy" "codebuild_service" {
   })
 }
 
+# IAM is eventually consistent: a build started seconds after its role was
+# created has failed in QUEUED, unable to assume the role.
+resource "time_sleep" "codebuild_service_propagation" {
+  create_duration = "60s"
+
+  triggers = {
+    role_id = aws_iam_role.codebuild_service.unique_id
+    policy  = aws_iam_role_policy.codebuild_service.policy
+  }
+
+  lifecycle {
+    replace_triggered_by = [
+      aws_iam_role.codebuild_service.assume_role_policy,
+      aws_iam_role.codebuild_service.permissions_boundary,
+      aws_iam_role_policy.codebuild_service,
+    ]
+  }
+}
+
 resource "aws_eks_access_entry" "codebuild_service" {
   cluster_name  = var.cluster_name
   principal_arn = aws_iam_role.codebuild_service.arn
@@ -280,7 +299,7 @@ resource "terraform_data" "run_trigger" {
 
   depends_on = [
     aws_ssm_parameter.result,
-    aws_iam_role_policy.codebuild_service,
+    time_sleep.codebuild_service_propagation,
     aws_eks_access_policy_association.codebuild_service_cluster_admin,
     aws_vpc_security_group_ingress_rule.cluster_api_from_codebuild,
     aws_vpc_security_group_egress_rule.codebuild_all,
