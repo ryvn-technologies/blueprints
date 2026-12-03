@@ -501,7 +501,7 @@
                       }
                     },
                     "Null": {
-                      "aws:RequestTag/ryvn-runner-environment": "false"
+                      "aws:RequestTag/runner-environment": "false"
                     },
                     "StringEquals": {
                       "ec2:MetadataHttpTokens": "required"
