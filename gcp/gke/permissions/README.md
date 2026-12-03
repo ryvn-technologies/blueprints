@@ -63,8 +63,8 @@ non-Terraform calls:
 | Private Services Access | global internal range, service networking peering | `compute.globalAddresses.*` including `createInternal`/`deleteInternal` (the range is `address_type = INTERNAL`) and `setLabels`, `compute.networks.*Peering`, `servicenetworking.services.*` (`update_on_creation_fail = true` falls back to `UpdateConnection`, authorised by `addPeering`; there is no `updatePeering` permission) |
 | Cluster | private regional GKE cluster, two node pools | `container.clusters.*`, `container.operations.*`, `compute.instanceGroupManagers.get` (provider reads each node pool's instance groups back after create), `iam.serviceAccounts.actAs` on the node service account |
 | Identities | node, ryvn-agent, external-dns and cert-manager service accounts; Workload Identity bindings on each | `iam.serviceAccounts.*` |
-| Roles and bindings | two custom roles, project bindings for the agent role, `roles/dns.admin` for external-dns and cert-manager, node service account roles, tag-conditioned Cloud SQL binding | `iam.roles.*`, `resourcemanager.projects.setIamPolicy` |
-| Tags | tag key and value that scope the agent's Cloud SQL permissions | `resourcemanager.tagKeys.*`, `resourcemanager.tagValues.*` |
+| Roles and bindings | three custom roles, project bindings for the agent role, `roles/dns.admin` for external-dns and cert-manager, node service account roles, tag-conditioned Cloud SQL and BigQuery bindings | `iam.roles.*`, `resourcemanager.projects.setIamPolicy` |
+| Tags | tag key and value that scope the agent's Cloud SQL and BigQuery permissions | `resourcemanager.tagKeys.*`, `resourcemanager.tagValues.*` |
 | DNS | public zone with CAA record, private zone bound to the VPC | `dns.managedZones.*`, `dns.resourceRecordSets.*`, `dns.changes.*`, `dns.networks.bindPrivateDNSZone` |
 | Secrets encryption (`kms.tf`, #8055) | `cloudkms` API, GKE service identity, key ring + key via `terraform-google-modules/kms`, `cryptoKeyEncrypterDecrypter` grant to the service agent | `cloudkms.keyRings.create/get/list`, `cloudkms.cryptoKeys.create/get/list/update`, `cloudkms.cryptoKeys.getIamPolicy/setIamPolicy`; destroy with `prevent_destroy = false` runs `cryptoKeys.update` (drop rotation) plus `cryptoKeyVersions.list/destroy` since rings and keys themselves are undeletable. `google_project_service_identity` is authorised by `serviceusage.services.enable`, already present |
 | Managed state (enabled only) | versioned bucket, key ring + key, bucket/key IAM grants to the agent | `storage.buckets.create/get/update/getIamPolicy/setIamPolicy`; existing KMS permissions cover key creation, reads, updates and IAM. `storage.googleapis.com` is in the setup API inventory and enabled by the module. No provisioner object access or bucket deletion grant; bucket/key use `ABANDON`. Source-reviewed only; see below. |
@@ -147,11 +147,12 @@ permissions boundary, so a customer that must limit them has three levers:
    may grant to the ones the module actually binds: `roles/container.developer`,
    `roles/container.admin`, `roles/dns.admin`, `roles/container.defaultNodeServiceAccount`,
    `roles/monitoring.metricWriter`, `roles/stackdriver.resourceMetadata.writer`,
-   `roles/iam.workloadIdentityUser`, and the project's `ryvn_agent_role_*` and
-   `ryvn_agent_cloudsql_role_*` custom roles. Confirm availability of custom constraints on
-   `iam.googleapis.com/AllowPolicy` with the customer's organization admins.
+   `roles/iam.workloadIdentityUser`, and the project's `ryvn_agent_role_*`,
+   `ryvn_agent_cloudsql_role_*` and `ryvn_agent_bigquery_role_*` custom roles. Confirm
+   availability of custom constraints on `iam.googleapis.com/AllowPolicy` with the customer's
+   organization admins.
 3. **Pre-provisioned IAM (strict mode, not yet supported by the module).** The customer
-   creates the four service accounts, both custom roles, the tag key and value, and every
+   creates the four service accounts, the three custom roles, the tag key and value, and every
    binding themselves, and the provisioner keeps only `iam.serviceAccounts.get`, `list`,
    `getIamPolicy` and `actAs`. This drops the six permissions above plus
    `iam.serviceAccounts.create`, `delete`, `update` and the `resourcemanager.tag*` group. It
@@ -302,7 +303,7 @@ Phases: A = apply, B = bootstrap, R = re-apply, D = destroy.
 |------------|------------------------|-------|-------------|
 | `resourcemanager.projects.get` | `GetProject` | A R D | provider reads the project for every `google_project_*` resource |
 | `resourcemanager.projects.getIamPolicy` | `cloudresourcemanager GetIamPolicy` | A R D | read-modify-write for each `google_project_iam_member` |
-| `resourcemanager.projects.setIamPolicy` | `cloudresourcemanager SetIamPolicy` | A D | node SA roles, agent role bindings, `dns.admin` for external-dns/cert-manager, `container.developer` self-grant, tag-conditioned Cloud SQL binding |
+| `resourcemanager.projects.setIamPolicy` | `cloudresourcemanager SetIamPolicy` | A D | node SA roles, agent role bindings, `dns.admin` for external-dns/cert-manager, `container.developer` self-grant, tag-conditioned Cloud SQL and BigQuery bindings |
 | `serviceusage.services.enable` | `ServiceUsage.EnableService`, `Operations.GetOperation` | A | `servicenetworking` and `cloudkms` API enable, `google_project_service_identity.container` |
 | `serviceusage.services.get` | `Operations.GetOperation` | A | reading the enable operation result |
 | `serviceusage.operations.get` | `Operations.GetOperation` | A | polling the enable long-running operation |
@@ -334,9 +335,9 @@ Phases: A = apply, B = bootstrap, R = re-apply, D = destroy.
 | `iam.serviceAccounts.list` | `GetServiceAccount` | A | checked alongside `get` on the first read after create |
 | `iam.serviceAccounts.getIamPolicy` / `setIamPolicy` | `GetIAMPolicy` / `SetIAMPolicy` | A R D | `roles/iam.workloadIdentityUser` on each SA for its KSA |
 | `iam.serviceAccounts.actAs` | `iam.serviceAccounts.actAs` | A | node service account attached to cluster and node pools |
-| `iam.roles.create` / `get` / `delete` | `CreateRole` / `GetRole` / `DeleteRole` | A R D | `ryvn_agent_role_*`, `ryvn_agent_cloudsql_role_*` |
+| `iam.roles.create` / `get` / `delete` | `CreateRole` / `GetRole` / `DeleteRole` | A R D | `ryvn_agent_role_*`, `ryvn_agent_cloudsql_role_*`, `ryvn_agent_bigquery_role_*` |
 | `resourcemanager.tagKeys.create` / `get` / `delete` | `TagKeys.CreateTagKey` / `GetTagKey` / `DeleteTagKey` | A R D | `ryvn-managed` tag key |
-| `resourcemanager.tagValues.create` / `get` / `delete` | `TagValues.CreateTagValue` / `GetTagValue` / `DeleteTagValue` | A R D | tag value that scopes the Cloud SQL role |
+| `resourcemanager.tagValues.create` / `get` / `delete` | `TagValues.CreateTagValue` / `GetTagValue` / `DeleteTagValue` | A R D | tag value that scopes the Cloud SQL and BigQuery roles |
 | `dns.managedZones.create` / `get` / `delete` | `dns.managedZones.create` / `get` / `delete` | A R D | public and internal zones |
 | `dns.resourceRecordSets.create` | `dns.changes.create` | A | CAA record |
 | `dns.resourceRecordSets.delete` | `dns.changes.create` | D | `force_destroy` clears records before zone delete |

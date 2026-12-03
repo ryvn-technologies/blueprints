@@ -39,8 +39,12 @@ knobs those docs expose.
 - **IAM**: service accounts for the Ryvn agent, external-dns and cert-manager,
   each bound to its in-cluster Kubernetes service account through Workload
   Identity. The agent gets a custom role built from `default_permissions` in
-  `gke.tf` — broad enough to manage instances, databases, buckets and networks,
-  with no permission that reads object, row or log contents.
+  `gke.tf` — broad enough to manage instances, databases, buckets, BigQuery
+  datasets and networks, with no permission that reads object, row or log
+  contents. Changes to existing Cloud SQL instances and BigQuery datasets need
+  a second role that applies only to resources tagged `ryvn-managed-<env>`.
+  BigQuery makes the creator of a dataset its owner, which includes reading
+  its tables, unless the dataset is created with its own access list.
 - **DNS**: a public and a private (VPC-scoped) Cloud DNS zone, with a CAA
   record restricting issuance to Let's Encrypt and Google Trust Services
   (`pki.goog`).
@@ -172,11 +176,11 @@ or moved; retire a group to remove its subnet while reserving its range. See
 
 ### Overriding the agent's permissions
 
-Empty, the agent gets the default custom role plus a Cloud SQL role scoped to
-instances tagged `ryvn-managed-<env>`. Supplying anything in
+Empty, the agent gets the default custom role plus Cloud SQL and BigQuery roles
+scoped to instances and datasets tagged `ryvn-managed-<env>`. Supplying anything in
 `terraform_executor_policies` replaces that whole set, the same way the AWS
 module treats caller-supplied policy statements: only the grants listed are
-bound, and the Cloud SQL scoping is dropped. The `ryvn-managed-<env>` tag
+bound, and the tag scoping is dropped. The `ryvn-managed-<env>` tag
 stays and the agent keeps attaching it, so an override can restate the scoping
 with a binding conditioned on `resource.matchTag('<project>/ryvn-managed-<env>',
 'true')`. `roles` binds predefined roles, `permissions` builds one custom role

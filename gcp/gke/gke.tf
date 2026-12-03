@@ -369,6 +369,22 @@ locals {
     "storage.buckets.setIamPolicy",
     "storage.buckets.update",
 
+    # Allow BigQuery dataset creation and inspection (but not data access).
+    # Mutations on existing datasets live in local.bigquery_managed_permissions.
+    "bigquery.datasets.create",
+    "bigquery.datasets.get",
+    "bigquery.datasets.getIamPolicy",
+    "bigquery.tables.get",
+    "bigquery.tables.list",
+
+    # Allow tagging BigQuery datasets as Ryvn-managed, like Cloud SQL instances.
+    # A dataset gets the tag in its create request, before a tag condition can
+    # match, so these stay unscoped.
+    "bigquery.datasets.createTagBinding",
+    "bigquery.datasets.deleteTagBinding",
+    "bigquery.datasets.listTagBindings",
+    "bigquery.datasets.listEffectiveTags",
+
     # Allow monitoring operations
     "monitoring.dashboards.get",
     "monitoring.dashboards.list",
@@ -478,7 +494,7 @@ locals {
   ]
 
   # Cloud SQL mutations that can destroy or expose an existing database. When
-  # local.scope_cloudsql is set these are granted through a separate role whose
+  # local.scope_to_managed_tag is set these are granted through a separate role whose
   # binding only applies to instances carrying this environment's Ryvn-managed
   # tag, so the agent cannot touch Cloud SQL instances it did not create.
   cloudsql_managed_permissions = [
@@ -494,14 +510,25 @@ locals {
     "cloudsql.backupRuns.delete",
   ]
 
+  # BigQuery mutations that can change, delete or open up an existing dataset,
+  # granted the same way: only on datasets carrying the Ryvn-managed tag.
+  bigquery_managed_permissions = [
+    "bigquery.datasets.delete",
+    "bigquery.datasets.setIamPolicy",
+    "bigquery.datasets.update",
+    "bigquery.tables.create",
+    "bigquery.tables.delete",
+    "bigquery.tables.update",
+  ]
+
   # Any caller-supplied grant replaces the default role set outright, including
-  # the tag-scoped Cloud SQL role below. Only the supplied grants are bound.
+  # the tag-scoped Cloud SQL and BigQuery roles below. Only the supplied grants are bound.
   executor_override = (
     length(var.terraform_executor_policies.roles) > 0 ||
     length(var.terraform_executor_policies.permissions) > 0 ||
     length(var.terraform_executor_policies.bindings) > 0
   )
-  scope_cloudsql = !local.executor_override
+  scope_to_managed_tag = !local.executor_override
 }
 
 # IAM member for cluster bootstrap
@@ -572,7 +599,7 @@ moved {
   to   = google_project_iam_custom_role.ryvn_agent_role[0]
 }
 
-# Tag marking the Cloud SQL instances this environment's agent provisioned.
+# Tag marking the Cloud SQL instances and BigQuery datasets this environment's agent manages.
 resource "google_tags_tag_key" "cloudsql_managed" {
   parent      = "projects/${var.project_id}"
   short_name  = "ryvn-managed-${replace(lower(var.environment), "_", "-")}"
@@ -586,7 +613,7 @@ resource "google_tags_tag_value" "cloudsql_managed" {
 }
 
 resource "google_project_iam_custom_role" "ryvn_agent_cloudsql_role" {
-  count = local.scope_cloudsql ? 1 : 0
+  count = local.scope_to_managed_tag ? 1 : 0
 
   role_id     = "ryvn_agent_cloudsql_role_${replace(lower(var.environment), "-", "_")}"
   title       = "Ryvn Agent Cloud SQL Role ${var.environment}"
@@ -596,7 +623,7 @@ resource "google_project_iam_custom_role" "ryvn_agent_cloudsql_role" {
 }
 
 resource "google_project_iam_member" "ryvn_agent_cloudsql_role_binding" {
-  count = local.scope_cloudsql ? 1 : 0
+  count = local.scope_to_managed_tag ? 1 : 0
 
   project = var.project_id
   role    = google_project_iam_custom_role.ryvn_agent_cloudsql_role[0].id
@@ -609,8 +636,32 @@ resource "google_project_iam_member" "ryvn_agent_cloudsql_role_binding" {
   }
 }
 
+resource "google_project_iam_custom_role" "ryvn_agent_bigquery_role" {
+  count = local.scope_to_managed_tag ? 1 : 0
+
+  role_id     = "ryvn_agent_bigquery_role_${replace(lower(var.environment), "-", "_")}"
+  title       = "Ryvn Agent BigQuery Role ${var.environment}"
+  description = "BigQuery mutations for the Ryvn Agent, granted only on Ryvn-managed datasets"
+  permissions = local.bigquery_managed_permissions
+  project     = var.project_id
+}
+
+resource "google_project_iam_member" "ryvn_agent_bigquery_role_binding" {
+  count = local.scope_to_managed_tag ? 1 : 0
+
+  project = var.project_id
+  role    = google_project_iam_custom_role.ryvn_agent_bigquery_role[0].id
+  member  = "serviceAccount:${google_service_account.ryvn_agent.email}"
+
+  condition {
+    title       = "Ryvn-managed resources only"
+    description = "Applies only to resources tagged ryvn-managed for ${var.environment}"
+    expression  = "resource.matchTagId('${google_tags_tag_key.cloudsql_managed.id}', '${google_tags_tag_value.cloudsql_managed.id}')"
+  }
+}
+
 output "cloudsql_managed_tag_value" {
-  description = "Permanent ID of the tag value the Ryvn agent attaches to Cloud SQL instances it provisions. Always set, so caller-supplied executor policies can scope Cloud SQL grants on the tag."
+  description = "Permanent ID of the tag value that marks Cloud SQL instances and BigQuery datasets as Ryvn-managed. Always set, so caller-supplied executor policies can scope grants on the tag."
   value       = google_tags_tag_value.cloudsql_managed.id
 }
 
