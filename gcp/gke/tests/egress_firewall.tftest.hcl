@@ -128,12 +128,12 @@ run "disabled_by_default_preserves_network" {
   }
 
   assert {
-    condition     = google_compute_router_nat.nat.source_subnetwork_ip_ranges_to_nat == "ALL_SUBNETWORKS_ALL_IP_RANGES" && google_compute_router_nat.nat.log_config[0].filter == "ERRORS_ONLY"
+    condition     = google_compute_router_nat.nat[0].source_subnetwork_ip_ranges_to_nat == "ALL_SUBNETWORKS_ALL_IP_RANGES" && google_compute_router_nat.nat[0].log_config[0].filter == "ERRORS_ONLY"
     error_message = "Disabled mode without groups must keep NAT on every subnet with error-only logging."
   }
 
   assert {
-    condition     = coalesce(module.gcp-network.network.network.network_firewall_policy_enforcement_order, "AFTER_CLASSIC_FIREWALL") == "AFTER_CLASSIC_FIREWALL"
+    condition     = coalesce(module.gcp-network[0].network.network.network_firewall_policy_enforcement_order, "AFTER_CLASSIC_FIREWALL") == "AFTER_CLASSIC_FIREWALL"
     error_message = "Disabled mode must keep the network's default firewall evaluation order."
   }
 
@@ -181,7 +181,7 @@ run "disabled_groups_stay_local_only" {
   }
 
   assert {
-    condition     = google_compute_router_nat.nat.source_subnetwork_ip_ranges_to_nat == "LIST_OF_SUBNETWORKS" && length(google_compute_router_nat.nat.subnetwork) == 1
+    condition     = google_compute_router_nat.nat[0].source_subnetwork_ip_ranges_to_nat == "LIST_OF_SUBNETWORKS" && length(google_compute_router_nat.nat[0].subnetwork) == 1
     error_message = "With subnet groups, NAT must serve the cluster subnet only."
   }
 
@@ -351,11 +351,11 @@ run "enabled_native_policy_scopes_nat_and_reports_readiness" {
     error_message = "Inspected web and exact exceptions must reuse the root address, without proxy-owned NAT."
   }
   assert {
-    condition     = length(google_compute_router_nat.nat.subnetwork) == 2 && google_compute_router_nat.nat.log_config[0].filter == "ALL" && output.egress_firewall.readiness.ready && !output.egress_firewall.capabilities.https_only_enforced
+    condition     = length(google_compute_router_nat.nat[0].subnetwork) == 2 && google_compute_router_nat.nat[0].log_config[0].filter == "ALL" && output.egress_firewall.readiness.ready && !output.egress_firewall.capabilities.https_only_enforced
     error_message = "Cluster and attached external groups need NAT and truthful API readiness, not protocol parity."
   }
   assert {
-    condition     = module.gcp-network.network.network.network_firewall_policy_enforcement_order == "BEFORE_CLASSIC_FIREWALL" && !module.gcp-network.subnets["us-central1/gke-subnet-eg"].private_ip_google_access
+    condition     = module.gcp-network[0].network.network.network_firewall_policy_enforcement_order == "BEFORE_CLASSIC_FIREWALL" && !module.gcp-network[0].subnets["us-central1/gke-subnet-eg"].private_ip_google_access
     error_message = "Policy must precede classic rules and Google APIs must not use a private bypass."
   }
 }

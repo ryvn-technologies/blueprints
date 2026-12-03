@@ -141,8 +141,9 @@ module "gke" {
   name                = "ryvn-gke-${var.environment}"
   region              = var.region
   zones               = local.zones
-  network             = module.gcp-network.network_name
-  subnetwork          = module.gcp-network.subnets_names[0]
+  network             = local.network_name
+  subnetwork          = local.subnet_name
+  network_project_id  = local.network_project_id
   ip_range_pods       = local.pods_range_name
   ip_range_services   = local.svc_range_name
   deletion_protection = var.deletion_protection
@@ -219,7 +220,7 @@ module "gke" {
   }
 
   node_pools_tags = {
-    all         = [substr("gke-${var.environment}", 0, 63)]
+    all         = concat([substr("gke-${var.environment}", 0, 63)], local.node_network_tags)
     system      = ["gke-ryvn-system"]
     application = ["gke-ryvn-application"]
   }

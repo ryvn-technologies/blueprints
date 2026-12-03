@@ -13,7 +13,7 @@ resource "google_dns_managed_zone" "internal" {
 
   private_visibility_config {
     networks {
-      network_url = module.gcp-network.network_self_link
+      network_url = local.network_self_link
     }
   }
 }

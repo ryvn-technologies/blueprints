@@ -1,22 +1,23 @@
 locals {
-  network_name    = "gke-network-${var.environment}"
-  subnet_name     = "gke-subnet-${var.environment}"
-  pods_range_name = "pod-ranges-${var.environment}"
-  svc_range_name  = "services-ranges-${var.environment}"
-  psa_range_name  = "private-services-${var.environment}"
+  created_network_name    = "gke-network-${var.environment}"
+  created_subnet_name     = "gke-subnet-${var.environment}"
+  created_pods_range_name = "pod-ranges-${var.environment}"
+  created_svc_range_name  = "services-ranges-${var.environment}"
+  psa_range_name          = "private-services-${var.environment}"
 }
 
 module "gcp-network" {
+  count  = local.uses_existing_network ? 0 : 1
   source = "terraform-google-modules/network/google"
   # Exact pin, see module "gke".
   version = "18.2.0"
 
   project_id   = var.project_id
-  network_name = local.network_name
+  network_name = local.created_network_name
 
   subnets = [
     {
-      subnet_name                      = local.subnet_name
+      subnet_name                      = local.created_subnet_name
       subnet_ip                        = var.subnet_cidr
       subnet_region                    = var.region
       private_ip_google_access         = !local.egress_firewall_enabled
@@ -32,13 +33,13 @@ module "gcp-network" {
 
   # Secondary ranges are required for GKE VPC-native clusters
   secondary_ranges = {
-    (local.subnet_name) = [
+    (local.created_subnet_name) = [
       {
-        range_name    = local.pods_range_name
+        range_name    = local.created_pods_range_name
         ip_cidr_range = var.pod_cidr
       },
       {
-        range_name    = local.svc_range_name
+        range_name    = local.created_svc_range_name
         ip_cidr_range = var.service_cidr
       },
     ]
@@ -96,18 +97,20 @@ resource "google_project_service" "service_networking" {
 
 # Reserve an internal range once per VPC for Google-managed services like Cloud SQL.
 resource "google_compute_global_address" "private_services_access" {
+  count         = local.uses_existing_network ? 0 : 1
   name          = local.psa_range_name
   project       = var.project_id
   purpose       = "VPC_PEERING"
   address_type  = "INTERNAL"
   prefix_length = 20
-  network       = module.gcp-network.network_self_link
+  network       = module.gcp-network[0].network_self_link
 }
 
 resource "google_service_networking_connection" "private_services_access" {
-  network                 = module.gcp-network.network_self_link
+  count                   = local.uses_existing_network ? 0 : 1
+  network                 = module.gcp-network[0].network_self_link
   service                 = "servicenetworking.googleapis.com"
-  reserved_peering_ranges = [google_compute_global_address.private_services_access.name]
+  reserved_peering_ranges = [google_compute_global_address.private_services_access[0].name]
   update_on_creation_fail = true
 
   depends_on = [google_project_service.service_networking]
@@ -115,6 +118,7 @@ resource "google_service_networking_connection" "private_services_access" {
 
 # Cloud NAT configuration for stable outbound IPs
 resource "google_compute_address" "nat" {
+  count        = local.uses_existing_network ? 0 : 1
   name         = "nat-ip-${var.environment}"
   region       = var.region
   address_type = "EXTERNAL"
@@ -122,9 +126,10 @@ resource "google_compute_address" "nat" {
 }
 
 resource "google_compute_router" "router" {
+  count   = local.uses_existing_network ? 0 : 1
   name    = "nat-router-${var.environment}"
   region  = var.region
-  network = module.gcp-network.network_self_link
+  network = module.gcp-network[0].network_self_link
 }
 
 # Disabled mode without subnet groups keeps NAT on every subnet. Otherwise NAT
@@ -132,11 +137,11 @@ resource "google_compute_router" "router" {
 # carries both inspected web and network_allow tuples. Unattached groups stay
 # local-only. Address ownership never depends on firewall or optional layers.
 locals {
-  outbound_ips = [google_compute_address.nat.address]
+  outbound_ips = google_compute_address.nat[*].address
 
   nat_all_subnetworks = !local.egress_firewall_enabled && length(local.active_subnet_groups) == 0
   nat_subnetworks = merge(
-    { cluster = module.gcp-network.subnets_self_links[0] },
+    { cluster = local.subnet_self_link },
     local.egress_firewall_enabled ? {
       for key, attachment in var.egress_attachments : key => google_compute_subnetwork.additional_group[attachment.subnet_group_key].self_link
     } : {},
@@ -144,11 +149,12 @@ locals {
 }
 
 resource "google_compute_router_nat" "nat" {
+  count                              = local.uses_existing_network ? 0 : 1
   name                               = "nat-gateway-${var.environment}"
-  router                             = google_compute_router.router.name
-  region                             = google_compute_router.router.region
+  router                             = google_compute_router.router[0].name
+  region                             = google_compute_router.router[0].region
   nat_ip_allocate_option             = "MANUAL_ONLY"
-  nat_ips                            = [google_compute_address.nat.self_link]
+  nat_ips                            = [google_compute_address.nat[0].self_link]
   source_subnetwork_ip_ranges_to_nat = local.nat_all_subnetworks ? "ALL_SUBNETWORKS_ALL_IP_RANGES" : "LIST_OF_SUBNETWORKS"
 
   dynamic "subnetwork" {
@@ -163,4 +169,34 @@ resource "google_compute_router_nat" "nat" {
     enable = true
     filter = local.egress_firewall_enabled ? "ALL" : "ERRORS_ONLY"
   }
+}
+
+moved {
+  from = module.gcp-network
+  to   = module.gcp-network[0]
+}
+
+moved {
+  from = google_compute_global_address.private_services_access
+  to   = google_compute_global_address.private_services_access[0]
+}
+
+moved {
+  from = google_service_networking_connection.private_services_access
+  to   = google_service_networking_connection.private_services_access[0]
+}
+
+moved {
+  from = google_compute_address.nat
+  to   = google_compute_address.nat[0]
+}
+
+moved {
+  from = google_compute_router.router
+  to   = google_compute_router.router[0]
+}
+
+moved {
+  from = google_compute_router_nat.nat
+  to   = google_compute_router_nat.nat[0]
 }

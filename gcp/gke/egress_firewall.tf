@@ -120,7 +120,7 @@ locals {
     },
   ) : {}
 
-  private_services_access_cidr = "${google_compute_global_address.private_services_access.address}/${google_compute_global_address.private_services_access.prefix_length}"
+  private_services_access_cidr = local.uses_existing_network ? "" : "${google_compute_global_address.private_services_access[0].address}/${google_compute_global_address.private_services_access[0].prefix_length}"
 
   # VPC-internal destinations, reached without inspection like VPC-local routes.
   egress_internal_destination_cidrs = concat(
@@ -129,7 +129,7 @@ locals {
   )
 
   # Ranges that must stay disjoint, as [first, last] integer addresses.
-  egress_layout_cidrs = merge(
+  egress_layout_cidrs = local.uses_existing_network ? {} : merge(
     { subnet_cidr = var.subnet_cidr, pod_cidr = var.pod_cidr, service_cidr = var.service_cidr },
     length(var.additional_subnet_groups) > 0 ? { additional_subnet_groups_cidr = var.additional_subnet_groups_cidr } : {},
   )
@@ -143,7 +143,7 @@ locals {
   ]]))
   # Keep assigned PSA checks separate so unknown allocation cannot defer checks
   # between caller-supplied ranges at plan time.
-  egress_psa_range = [
+  egress_psa_range = local.uses_existing_network ? [0, -1] : [
     sum([for i, octet in split(".", cidrhost(local.private_services_access_cidr, 0)) : tonumber(octet) * pow(256, 3 - i)]),
     sum([for i, octet in split(".", cidrhost(local.private_services_access_cidr, -1)) : tonumber(octet) * pow(256, 3 - i)]),
   ]
@@ -229,7 +229,7 @@ resource "google_compute_subnetwork" "additional_group" {
   description   = "Ryvn additional subnet group ${each.key}"
   project       = var.project_id
   region        = var.region
-  network       = module.gcp-network.network_id
+  network       = local.network_id
   ip_cidr_range = terraform_data.additional_subnet_geometry[each.key].output.ipv4_cidr
   # Google APIs follow inspected internet egress; no private API bypass.
   private_ip_google_access = false
@@ -258,7 +258,7 @@ module "egress_firewall" {
 
   name                       = var.environment
   project_id                 = var.project_id
-  network_id                 = module.gcp-network.network_id
+  network_id                 = local.network_id
   zones                      = local.egress_zones
   internal_destination_cidrs = local.egress_internal_destination_cidrs
   classes                    = local.egress_classes
@@ -292,12 +292,12 @@ output "egress_firewall" {
       policy_key       = attachment.policy_key
       project_id       = var.project_id
       region           = var.region
-      network          = module.gcp-network.network_self_link
+      network          = local.network_self_link
       subnetwork       = google_compute_subnetwork.additional_group[attachment.subnet_group_key].self_link
       ipv4_cidr        = local.additional_subnet_geometry[attachment.subnet_group_key].ipv4_cidr
     } } : {}
-    nat_public_ips   = local.egress_firewall_enabled ? [google_compute_address.nat.address] : []
-    web_egress_ips   = local.egress_firewall_enabled ? [google_compute_address.nat.address] : []
+    nat_public_ips   = local.egress_firewall_enabled ? local.outbound_ips : []
+    web_egress_ips   = local.egress_firewall_enabled ? local.outbound_ips : []
     readiness        = local.egress_firewall_enabled ? module.egress_firewall[0].readiness : null
     capabilities     = local.egress_firewall_enabled ? module.egress_firewall[0].capabilities : null
     enforcement_refs = local.egress_firewall_enabled ? module.egress_firewall[0].enforcement_refs : null
