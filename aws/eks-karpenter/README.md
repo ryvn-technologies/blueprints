@@ -137,7 +137,7 @@ on an existing environment it is a reviewed maintenance event, not a toggle.
 | `account_id` | AWS account to provision into | required |
 | `region` | AWS region | `"us-east-1"` |
 | `public_root_domain` / `internal_root_domain` | Domains for the Route 53 zones | required |
-| `cluster_version` | EKS Kubernetes version | `"1.34"` |
+| `cluster_version` | EKS Kubernetes version. On an existing cluster the plan fails if it skips a minor version or changes the major version, and keeps the current version if it is lower | `"1.34"` |
 | `vpc_cidr` | CIDR for the VPC when the module creates it | `"10.0.0.0/16"` |
 | `workload_subnets_per_az` | Cluster workload subnets per AZ (1–4); raise it to add node/pod IP capacity inside the cluster's discovery, routing and policy | `1` |
 | `existing_vpc_id` | Provision into an existing VPC | `null` |
@@ -231,6 +231,9 @@ providers:
 ```bash
 terraform init -backend=false -upgrade && terraform test
 ```
+
+`tests/cluster_version_step.tftest.hcl` covers the version-step check with the
+same mock providers.
 
 `tests/child_module` consumes this root as a child module. Its `init` fails on
 any root-only block (`import`, backend) that the root's own tests cannot see:
