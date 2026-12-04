@@ -154,11 +154,11 @@ locals {
 
 module "eks" {
   source = "terraform-aws-modules/eks/aws"
-  # >= 21.16.1 required for GovCloud: 21.16.0 added ECR Public policy ARN that doesn't exist in aws-us-gov (fixed in 21.16.1)
-  version = ">= 21.16.1, < 22.0"
+  # 21.16.1 or later is required for GovCloud: 21.16.0 added ECR Public policy ARN that doesn't exist in aws-us-gov (fixed in 21.16.1)
+  version = "21.30.2"
 
   name               = local.cluster_name
-  kubernetes_version = var.cluster_version
+  kubernetes_version = local.planned_cluster_version
   iam_role_name      = "${substr(local.cluster_name, 0, 29)}-cluster"
 
   iam_role_permissions_boundary = var.iam_permissions_boundary_arn
@@ -266,10 +266,61 @@ module "eks" {
   tags = local.tags
 }
 
+# EKS upgrades one minor version at a time and cannot downgrade. On an existing
+# cluster the plan fails when cluster_version skips a minor version or changes
+# the major version, and keeps the live version when cluster_version is lower.
+# EKS tags the security group it creates with each cluster with
+# aws:eks:cluster-name, so the lookup finds it only when the cluster exists.
+# Both reads use local.cluster_name rather than a module.eks attribute: a data
+# source that references a resource with pending changes is read at apply,
+# after the upgrade, instead of during the plan.
+data "aws_security_groups" "eks_cluster" {
+  filter {
+    name   = "tag:aws:eks:cluster-name"
+    values = [local.cluster_name]
+  }
+}
+
+data "aws_eks_cluster" "current" {
+  count = length(data.aws_security_groups.eks_cluster.ids) > 0 ? 1 : 0
+
+  name = local.cluster_name
+
+  lifecycle {
+    postcondition {
+      condition = var.cluster_version == null || try(
+        split(".", var.cluster_version)[0] == split(".", self.version)[0] &&
+        tonumber(split(".", var.cluster_version)[1]) - tonumber(split(".", self.version)[1]) <= 1,
+        false
+      )
+      error_message = "cluster_version ${coalesce(var.cluster_version, "unset")} is not a valid step from the cluster's current version ${self.version}. EKS upgrades one minor version at a time; set cluster_version to ${self.version} or the next minor version."
+    }
+  }
+}
+
+# planned_cluster_version is the live version when cluster_version is lower,
+# and var.cluster_version otherwise. module.eks reads it, so a plan that targets
+# the cluster still runs the version-step check.
+locals {
+  live_cluster_version = one(data.aws_eks_cluster.current[*].version)
+  planned_cluster_version = try(
+    split(".", var.cluster_version)[0] == split(".", local.live_cluster_version)[0] &&
+    tonumber(split(".", var.cluster_version)[1]) < tonumber(split(".", local.live_cluster_version)[1]),
+    false
+  ) ? local.live_cluster_version : var.cluster_version
+}
+
+check "cluster_version_below_live" {
+  assert {
+    condition     = local.planned_cluster_version == var.cluster_version
+    error_message = "cluster_version ${coalesce(var.cluster_version, "unset")} is lower than the cluster's current version ${coalesce(local.live_cluster_version, "unset")}; keeping ${coalesce(local.live_cluster_version, "unset")}, since EKS cannot downgrade."
+  }
+}
+
 module "ebs_csi_driver_irsa" {
   source = "terraform-aws-modules/iam/aws//modules/iam-role-for-service-accounts-eks"
-  # >= 5.47.1 required for GovCloud: 5.47.0 hardcoded arn:aws:ec2 in EBS CSI policy (fixed in 5.47.1)
-  version = ">= 5.47.1, < 6.0"
+  # 5.47.1 or later is required for GovCloud: 5.47.0 hardcoded arn:aws:ec2 in EBS CSI policy (fixed in 5.47.1)
+  version = "5.60.0"
 
   role_name_prefix = "ryvn-eks-ebs-csi-driver-"
 
@@ -287,7 +338,7 @@ module "ebs_csi_driver_irsa" {
 
 module "efs_csi_driver_irsa" {
   source  = "terraform-aws-modules/iam/aws//modules/iam-role-for-service-accounts-eks"
-  version = ">= 5.47.1, < 6.0"
+  version = "5.60.0"
 
   role_name_prefix = "ryvn-eks-efs-csi-driver-"
 
