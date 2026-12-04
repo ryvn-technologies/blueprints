@@ -458,30 +458,3 @@ variable "egress_attachments" {
     error_message = "Each additional_subnet_groups entry can be assigned to at most one egress_attachments entry, even with the same policy_key."
   }
 }
-
-variable "existing_network" {
-  description = "Existing subnet for the cluster, in this project or a Shared VPC host project. subnetwork is the path projects/<project ID>/regions/<region>/subnetworks/<name>. pods_range_name and services_range_name name secondary ranges on that subnet. Without services_range_name, GKE assigns Services from its own range. When you set this input, the module creates no VPC, subnet, firewall rules, private services access range or Cloud NAT. It ignores subnet_cidr, pod_cidr, service_cidr and flow_logs. network_tags are network tags that the module adds to every node. Set them when routes or firewall rules of the network select instances by tag. For example, a Shared VPC whose default route to the internet applies only to instances tagged egress-internet needs network_tags = [\"egress-internet\"], or the nodes have no route out and can't pull images."
-  type = object({
-    subnetwork          = string
-    pods_range_name     = string
-    services_range_name = optional(string)
-    network_tags        = optional(list(string), [])
-  })
-  default = null
-
-  validation {
-    condition     = var.existing_network == null || can(regex("^projects/[^/]+/regions/[^/]+/subnetworks/[^/]+$", var.existing_network.subnetwork))
-    error_message = "existing_network.subnetwork must be projects/<project>/regions/<region>/subnetworks/<name>."
-  }
-
-  # network.tf compares this project with project_id, which is an ID.
-  validation {
-    condition     = var.existing_network == null || !can(regex("^projects/[0-9]+/", var.existing_network.subnetwork))
-    error_message = "existing_network.subnetwork must use the project ID, not the project number."
-  }
-
-  validation {
-    condition     = var.existing_network == null ? true : alltrue([for tag in var.existing_network.network_tags : can(regex("^[a-z]([-a-z0-9]{0,61}[a-z0-9])?$", tag))])
-    error_message = "existing_network.network_tags must be lowercase letters, numbers and hyphens, 63 characters or fewer, and start with a letter."
-  }
-}

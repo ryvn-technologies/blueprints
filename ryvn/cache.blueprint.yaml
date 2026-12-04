@@ -107,10 +107,6 @@ spec:
         tier: '{{ if input "highAvailability" }}STANDARD_HA{{ else }}BASIC{{ end }}'
         memory_size_gb: {{ if eq (input "size") "large" }}4{{ else if eq (input "size") "small" }}1{{ else }}2{{ end }}
         authorized_network: '{{ .ryvn.env.state.vpc.self_link }}'
-        {{- /* Direct peering only reaches a network in the instance's own project. */}}
-        {{- if .ryvn.env.state.vpc.shared }}
-        connect_mode: PRIVATE_SERVICE_ACCESS
-        {{- end }}
         {{- if input "encryptionKeyId" }}
         customer_managed_key: '{{ input "encryptionKeyId" }}'
         {{- end }}

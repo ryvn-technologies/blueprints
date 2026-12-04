@@ -57,49 +57,41 @@ output "vpc" {
   description = "A map of vpc attributes including network details, subnets, and secondary ranges"
   value = {
     # Core VPC information
-    name       = local.network_name
-    id         = local.network_id
-    self_link  = local.network_self_link # Required for many GCP resources
-    project_id = local.network_project_id
-    # True for a Shared VPC network, which belongs to the host project.
-    shared = local.network_project_id != var.project_id
+    name      = module.gcp-network.network_name
+    id        = module.gcp-network.network_id
+    self_link = module.gcp-network.network_self_link # Required for many GCP resources
 
     # Flattened subnet lists for easy consumption
-    subnet_ids   = [local.subnet_id]
-    subnet_cidrs = [local.subnet_ip_cidr]
+    subnet_ids   = module.gcp-network.subnets_ids
+    subnet_cidrs = module.gcp-network.subnets_ips
 
     # Detailed subnet information
     subnets = [{
-      name   = local.subnet_name
-      id     = local.subnet_id
-      cidr   = local.subnet_ip_cidr
+      name   = module.gcp-network.subnets_names[0]
+      id     = module.gcp-network.subnets_ids[0]
+      cidr   = module.gcp-network.subnets_ips[0]
       region = var.region
     }]
-    nat_public_ips = local.outbound_ips
+    nat_public_ips = [google_compute_address.nat.address]
     outbound_ips   = local.outbound_ips
 
     # GCP-specific secondary ranges for GKE
     secondary_ranges = {
       pods = {
         name = local.pods_range_name
-        cidr = local.pods_cidr
+        cidr = var.pod_cidr
       }
       services = {
         name = local.svc_range_name
-        cidr = local.svc_cidr
+        cidr = var.service_cidr
       }
     }
   }
 }
 
 output "outbound_ips" {
-  description = "Stable root Cloud NAT public IPs for direct tuples and inspected web traffic; unaffected by egress firewall toggles. Empty when outbound_ips_known is false."
+  description = "Stable root Cloud NAT public IPs for direct tuples and inspected web traffic; unaffected by egress firewall toggles."
   value       = local.outbound_ips
-}
-
-output "outbound_ips_known" {
-  description = "Whether the module can determine this environment's outbound IPs. False with existing_network, where traffic leaves through the caller's network and the addresses belong to it. An empty outbound_ips is then 'managed elsewhere', not 'none'."
-  value       = !local.uses_existing_network
 }
 
 # DNS outputs

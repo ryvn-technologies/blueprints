@@ -16,14 +16,12 @@ knobs those docs expose.
 ## What's Included
 
 - **Network**: a custom-mode VPC with one regional subnet, secondary ranges for
-  pods and services, a reserved range for private services access (so managed
+  pods and services, a reserved range for Private Service Access (so managed
   Cloud SQL and Memorystore instances can be peered in), a Cloud Router and a
   Cloud NAT with a static external IP, and firewall rules allowing traffic
   within the subnet, pod and service ranges. Public egress is unrestricted by
   this module by default; opt-in native Cloud NGFW adds domain filtering and
   exact TCP/UDP exceptions with the limitations below. Flow logs are on by default.
-  With `existing_network`, the cluster uses your subnet instead. See
-  [existing network](#existing-network).
 - **Cluster**: regional GKE with private nodes and a private control-plane
   endpoint, reached over the IAM-gated DNS-based endpoint, Workload Identity
   with `GKE_METADATA` on every node, and secure boot and integrity monitoring on
@@ -91,44 +89,6 @@ destination-ownership or universal fail-closed control. Read the
 [egress-firewall module reference](modules/egress-firewall/README.md) for
 configuration, activation, limits, checks, costs and rollback before adopting it.
 
-## Existing network
-
-Set `existing_network` when your network team owns the VPC, for example a Shared
-VPC host project that serves clusters in other projects. The module then runs
-the cluster in your subnet and creates no VPC, subnet, firewall rules, private
-services access range, Cloud Router or Cloud NAT.
-
-```yaml
-config:
-  region: us-east1
-  existing_network:
-    subnetwork: projects/network-project/regions/us-east1/subnetworks/my-subnet
-    pods_range_name: pods
-```
-
-`subnetwork` is the subnet's path, in the environment's project or in a Shared
-VPC host project. `pods_range_name` names the subnet's secondary range for pods.
-Without `services_range_name`, GKE assigns Services from its own range,
-`34.118.224.0/20`, so the subnet needs no Services range. `network_tags` adds
-network tags to every node, for networks whose routes or firewall rules select
-instances by tag.
-
-In this mode the module ignores `subnet_cidr`, `pod_cidr`, `service_cidr` and
-`flow_logs`. It rejects `egress_firewall.enabled`, `additional_subnet_groups`
-and `egress_attachments`. The private service publisher and consumer blueprints
-don't support an existing network.
-
-The plan fails when the subnet is in another region, when a range name is not
-on the subnet, or when Private Google Access is off on a Shared VPC subnet.
-`outbound_ips` is empty in this mode and `outbound_ips_known` is false, because
-the addresses belong to your network.
-
-See [Use an existing network](https://ryvn.ai/docs/provision/google-cloud#use-an-existing-network)
-for what the network needs, the Shared VPC grants and the load balancer
-firewall rules.
-[examples/shared-vpc-host-project](examples/shared-vpc-host-project) has the
-host project setup as Terraform.
-
 ## Key Variables
 
 | Name | Description | Default |
@@ -140,7 +100,6 @@ host project setup as Terraform.
 | `zones` | Override zones for node pools and NGFW endpoints. See defaults below | `[]` |
 | `subnet_cidr` | Primary subnet range | `"10.0.0.0/17"` |
 | `pod_cidr` / `service_cidr` | Secondary ranges for pods and services | `"192.168.0.0/18"` / `"192.168.64.0/18"` |
-| `existing_network` | Run the cluster in an existing subnet, in this project or a Shared VPC host project. See [existing network](#existing-network) | `null` |
 | `node_pools` | Node pool overrides, merged with the defaults | `{}` |
 | `node_pools_labels` | Extra labels per node pool | `{}` |
 | `flow_logs` | VPC flow log configuration | enabled, 5s interval, 0.5 sampling |
@@ -206,11 +165,9 @@ operations on existing resources but not their creation.
 
 `cluster_endpoint`, `cluster_endpoint_dns`, `cluster_ca_certificate`,
 `cluster_name`, `cluster_region`, `cluster_secrets_encryption`,
-`deletion_protection`, `vpc` (network and its `project_id`, subnets, secondary
-ranges, and `shared`, which is true for a network in another project),
-`outbound_ips`, `outbound_ips_known`, `public_domain`, `internal_domain`, and
-the service account emails and details for the Ryvn agent, external-dns and
-cert-manager.
+`deletion_protection`, `vpc` (network, subnets and secondary ranges),
+`outbound_ips`, `public_domain`, `internal_domain`, and the service account
+emails and details for the Ryvn agent, external-dns and cert-manager.
 
 `egress_firewall` publishes `enabled`, the cluster policy key, `platform_baseline`,
 `effective_rules`, source `attachments`, `configured_scope`, `compiled_policy`,
@@ -228,10 +185,7 @@ for the complete output contract.
 ## One-Way Decisions
 
 The network name, subnet range and secondary ranges are fixed at creation; pod
-and service ranges cannot be resized on a live cluster. `existing_network` is
-fixed too: setting or removing it, or changing its subnet or ranges, after the
-first apply replaces the cluster. A `network_tags` change updates the node pools
-in place. The private services access range is consumed by peered managed
-services and cannot be reclaimed while any of them exist. `datapath_provider`
-only takes effect at cluster creation, and a KMS key ring cannot be deleted once
-created.
+and service ranges cannot be resized on a live cluster. The Private Service
+Access range is consumed by peered managed services and cannot be reclaimed
+while any of them exist. `datapath_provider` only takes effect at cluster
+creation, and a KMS key ring cannot be deleted once created.
