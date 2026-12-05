@@ -80,6 +80,7 @@ variables {
   existing_network = {
     subnetwork      = "projects/network-project/regions/us-central1/subnetworks/shared-subnet"
     pods_range_name = "pods"
+    network_tags    = ["egress-internet"]
   }
 }
 
@@ -143,6 +144,11 @@ run "existing_network_creates_no_network_resources" {
       !output.outbound_ips_known
     )
     error_message = "The vpc output must describe the existing subnet and report no module-owned NAT IPs."
+  }
+
+  assert {
+    condition     = output.runner.subnetwork == local.existing_subnet.self_link && output.runner.network_tags == tolist(["egress-internet"])
+    error_message = "The runner VM must use the existing subnet and the nodes' network tags, so routes and firewall rules that select the nodes by tag select it too."
   }
 }
 

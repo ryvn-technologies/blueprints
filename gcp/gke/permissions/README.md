@@ -68,6 +68,7 @@ non-Terraform calls:
 | DNS | public zone with CAA record, private zone bound to the VPC | `dns.managedZones.*`, `dns.resourceRecordSets.*`, `dns.changes.*`, `dns.networks.bindPrivateDNSZone` |
 | Secrets encryption (`kms.tf`, #8055) | `cloudkms` API, GKE service identity, key ring + key via `terraform-google-modules/kms`, `cryptoKeyEncrypterDecrypter` grant to the service agent | `cloudkms.keyRings.create/get/list`, `cloudkms.cryptoKeys.create/get/list/update`, `cloudkms.cryptoKeys.getIamPolicy/setIamPolicy`; destroy with `prevent_destroy = false` runs `cryptoKeys.update` (drop rotation) plus `cryptoKeyVersions.list/destroy` since rings and keys themselves are undeletable. `google_project_service_identity` is authorised by `serviceusage.services.enable`, already present |
 | Managed state (enabled only) | versioned bucket, key ring + key, bucket/key IAM grants to the agent | `storage.buckets.create/get/update/getIamPolicy/setIamPolicy`; existing KMS permissions cover key creation, reads, updates and IAM. `storage.googleapis.com` is in the setup API inventory and enabled by the module. No provisioner object access or bucket deletion grant; bucket/key use `ABANDON`. Source-reviewed only; see below. |
+| Agent runner | runner service account with `roles/container.admin` on the cluster that has the tag `runner-access-<name>: true`; that tag's key, value and binding; custom role for VMs and disks named `runner-*` and for the tag binding, bound to the provisioning identity | `iam.serviceAccounts.*`, `iam.roles.*`, `resourcemanager.projects.setIamPolicy`, `resourcemanager.tagKeys.*`, `resourcemanager.tagValues.*`. The module grants the VM and tag binding permissions itself, so this role lists none of them |
 | Agent bootstrap (hub) | namespace, credentials secret, access RBAC, agent Helm release over the cluster API | `roles/container.admin` |
 | Teardown | the same set in reverse | the delete permissions in each group |
 
@@ -147,9 +148,9 @@ permissions boundary, so a customer that must limit them has three levers:
    may grant to the ones the module actually binds: `roles/container.developer`,
    `roles/container.admin`, `roles/dns.admin`, `roles/container.defaultNodeServiceAccount`,
    `roles/monitoring.metricWriter`, `roles/stackdriver.resourceMetadata.writer`,
-   `roles/iam.workloadIdentityUser`, and the project's `ryvn_agent_role_*` and
-   `ryvn_agent_cloudsql_role_*` custom roles. Confirm availability of custom constraints on
-   `iam.googleapis.com/AllowPolicy` with the customer's organization admins.
+   `roles/iam.workloadIdentityUser`, and the project's `ryvn_agent_role_*`,
+   `ryvn_agent_cloudsql_role_*` and `runner_machines_*` custom roles. Confirm availability of
+   custom constraints on `iam.googleapis.com/AllowPolicy` with the customer's organization admins.
 3. **Pre-provisioned IAM (strict mode, not yet supported by the module).** The customer
    creates the four service accounts, both custom roles, the tag key and value, and every
    binding themselves, and the provisioner keeps only `iam.serviceAccounts.get`, `list`,

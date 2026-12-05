@@ -44,6 +44,15 @@ knobs those docs expose.
 - **DNS**: a public and a private (VPC-scoped) Cloud DNS zone, with a CAA
   record restricting issuance to Let's Encrypt and Google Trust Services
   (`pki.goog`).
+- **Agent runner resources**: a service account for a short-lived VM in your
+  VPC, and a custom role that lets the provisioning identity create and delete
+  VMs named `runner-*`. The runner uses Kubernetes cluster-admin access to
+  install or repair the Ryvn agent. Ryvn deletes the runner when the task ends.
+  It has the system node pool's machine type.
+  The runner's service account has `roles/container.admin` on the project,
+  with a condition on the tag `runner-access-<name>: true`, which only this
+  cluster has, so it cannot access another cluster. The `runner-*` condition
+  covers the project: it names no cluster.
 
 ## Node pool taints
 
@@ -110,8 +119,8 @@ config:
 VPC host project. `pods_range_name` names the subnet's secondary range for pods.
 Without `services_range_name`, GKE assigns Services from its own range,
 `34.118.224.0/20`, so the subnet needs no Services range. `network_tags` adds
-network tags to every node, for networks whose routes or firewall rules select
-instances by tag.
+network tags to every node and runner VM, for networks whose routes or firewall
+rules select instances by tag.
 
 In this mode the module ignores `subnet_cidr`, `pod_cidr`, `service_cidr` and
 `flow_logs`. It rejects `egress_firewall.enabled`, `additional_subnet_groups`
@@ -208,9 +217,10 @@ operations on existing resources but not their creation.
 `cluster_name`, `cluster_region`, `cluster_secrets_encryption`,
 `deletion_protection`, `vpc` (network and its `project_id`, subnets, secondary
 ranges, and `shared`, which is true for a network in another project),
-`outbound_ips`, `outbound_ips_known`, `public_domain`, `internal_domain`, and
-the service account emails and details for the Ryvn agent, external-dns and
-cert-manager.
+`outbound_ips`, `outbound_ips_known`, `public_domain`, `internal_domain`,
+`runner` (the runner VM's service account, subnetwork, network tags, zones,
+machine type and image), and the service account emails and details for the
+Ryvn agent, external-dns and cert-manager.
 
 `egress_firewall` publishes `enabled`, the cluster policy key, `platform_baseline`,
 `effective_rules`, source `attachments`, `configured_scope`, `compiled_policy`,

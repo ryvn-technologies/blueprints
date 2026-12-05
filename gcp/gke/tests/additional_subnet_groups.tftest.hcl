@@ -38,6 +38,7 @@ override_module {
   target = module.gke
   outputs = {
     name                        = "ryvn-gke-ag"
+    cluster_id                  = "projects/test-project/locations/us-central1/clusters/ryvn-gke-ag"
     location                    = "us-central1"
     endpoint                    = "10.0.0.2"
     endpoint_dns                = "gke-ag.us-central1.gke.goog"

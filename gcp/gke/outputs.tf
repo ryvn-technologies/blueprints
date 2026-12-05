@@ -29,6 +29,19 @@ output "cluster_name" {
   value       = module.gke.name
 }
 
+output "runner" {
+  description = "Settings of the short-lived VM that installs the agent from inside the network"
+  value = {
+    service_account_email = module.runner.service_account_email
+    subnetwork            = local.subnet_self_link
+    network_tags          = local.node_network_tags
+    zones                 = local.zones
+    # The system node pool's machine type, which these zones are known to offer.
+    machine_type = local.node_pools["system"].machine_type
+    image        = module.runner.image
+  }
+}
+
 output "cluster_oidc_issuer_url" {
   description = "Public OIDC issuer URL for Kubernetes service account tokens"
   value       = "https://container.googleapis.com/v1/projects/${var.project_id}/locations/${module.gke.location}/clusters/${module.gke.name}"
