@@ -42,8 +42,8 @@ run "defaults_when_nothing_is_supplied" {
   }
 
   assert {
-    condition     = length(google_project_iam_member.ryvn_agent_cloudsql_role_binding) == 1
-    error_message = "The tag-scoped Cloud SQL grant should be present by default."
+    condition     = length(google_project_iam_member.ryvn_agent_cloudsql_role_binding) == 1 && length(google_project_iam_member.ryvn_agent_bigquery_role_binding) == 1
+    error_message = "The tag-scoped Cloud SQL and BigQuery grants should be present by default."
   }
 
   assert {
@@ -125,8 +125,8 @@ run "any_override_replaces_the_default_role_set" {
   }
 
   assert {
-    condition     = length(google_project_iam_custom_role.ryvn_agent_cloudsql_role) == 0 && length(google_project_iam_member.ryvn_agent_cloudsql_role_binding) == 0
-    error_message = "An override should drop the tag-scoped Cloud SQL grant."
+    condition     = length(google_project_iam_custom_role.ryvn_agent_cloudsql_role) == 0 && length(google_project_iam_member.ryvn_agent_cloudsql_role_binding) == 0 && length(google_project_iam_custom_role.ryvn_agent_bigquery_role) == 0 && length(google_project_iam_member.ryvn_agent_bigquery_role_binding) == 0
+    error_message = "An override should drop the tag-scoped Cloud SQL and BigQuery grants."
   }
 
   assert {
