@@ -1,6 +1,6 @@
-# Applies the default cluster_version against mocks, then plans the same and the
-# next minor version. check_cluster_version_upgrade.sh asserts on the JSON
-# state and plans these runs produce.
+# Plans a new cluster with the defaults and checks that cluster_version is
+# rejected. check_automatic_channel_upgrade.sh asserts on the JSON plan this
+# file produces and plans an existing cluster that was pinned to 1.34.
 
 mock_provider "azurerm" {
   mock_data "azurerm_client_config" {
@@ -80,7 +80,7 @@ mock_provider "time" {}
 mock_provider "tls" {}
 
 variables {
-  environment_name     = "version-test"
+  environment_name     = "channel-test"
   location             = "eastus"
   public_root_domain   = "public.example.invalid"
   internal_root_domain = "internal.example.invalid"
@@ -95,23 +95,16 @@ variables {
   }
 }
 
-run "apply_current_version" {
-  command = apply
-
-  assert {
-    condition     = var.cluster_version == "1.34"
-    error_message = "The applied baseline must use the default cluster_version."
-  }
-}
-
-run "plan_same_version" {
+run "plan_new_cluster" {
   command = plan
 }
 
-run "plan_next_minor" {
+run "cluster_version_is_rejected" {
   command = plan
 
   variables {
-    cluster_version = "1.35"
+    cluster_version = "1.34"
   }
+
+  expect_failures = [var.cluster_version]
 }

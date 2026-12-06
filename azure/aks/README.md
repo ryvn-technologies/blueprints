@@ -79,10 +79,10 @@ Use an owner-approved, deployment-specific activation and rollback procedure; pr
 | `environment_name` | Environment name, used as a suffix throughout | required |
 | `location` | Azure region | required |
 | `public_root_domain` / `internal_root_domain` | Domains for the DNS zones | required |
-| `cluster_version` | Kubernetes minor version for the control plane and every node pool; see [Kubernetes version upgrades](#kubernetes-version-upgrades) | `"1.34"` |
+| `cluster_version` | Not supported; must be unset. AKS manages Kubernetes versions, see [Kubernetes version upgrades](#kubernetes-version-upgrades) | `null` |
 | `node_os_channel_upgrade` | Node OS image upgrade channel (`None`, `Unmanaged`, `SecurityPatch`, `NodeImage`) | `"NodeImage"` |
 | `maintenance_window_node_os` | Planned maintenance schedule for node OS image upgrades; `null` lets Azure upgrade at any time | Sundays 00:00-08:00 UTC |
-| `maintenance_window_auto_upgrade` | Planned maintenance schedule for Kubernetes patch auto-upgrades; `null` lets Azure upgrade at any time | Sundays 00:00-08:00 UTC |
+| `maintenance_window_auto_upgrade` | Planned maintenance schedule for Kubernetes upgrades on the `stable` channel; `null` lets Azure upgrade at any time | Sundays 00:00-08:00 UTC |
 | `vnet_cidr` | VNet address space, or the range reserved for Ryvn inside an existing VNet | `"10.0.0.0/16"` |
 | `network_plugin_mode` | `overlay` or `flat`; changing it replaces the cluster | `"overlay"` |
 | `pod_cidr` | Pod range in overlay mode | `"192.168.0.0/16"` |
@@ -181,31 +181,36 @@ empty configuration restores the subscription-wide wildcard grant.
 
 ### Kubernetes version upgrades
 
-`cluster_version` sets the control plane and every node pool, including
-`system`, `application` and custom pools. Raising it upgrades the control
-plane, then rolls each pool in place: AKS adds surge nodes, cordons and drains
-old nodes, and replaces them with nodes on the new version. Every node in every
-pool is replaced. Pools can roll at the same time. Drains respect
-PodDisruptionBudgets, so a budget that allows no evictions blocks a pool until
-it is cleared or the drain timeout passes. Each pool update waits up to 30
-minutes; if Terraform times out first, re-apply after AKS finishes the
-operation. The first apply on an existing cluster sets each pool to
-`cluster_version`, which can replace nodes once.
-If the cluster was upgraded outside Terraform, set `cluster_version` to the
-live minor before applying.
+AKS manages Kubernetes versions on the `stable` auto-upgrade channel. Terraform
+passes no version for the control plane or any node pool, so a new cluster
+starts on the AKS default version for its region and a plan shows no diff after
+AKS upgrades. AKS moves the control plane and then every node pool to the
+newest supported patch of the minor before the latest one, inside
+`maintenance_window_auto_upgrade` (Sundays 00:00-08:00 UTC by default). To
+freeze upgrades for a period, add a `not_allowed` start/end pair to
+`maintenance_window_auto_upgrade`.
 
-Run `bash infra/azure-aks-provision/tests/check_cluster_version_upgrade.sh`
+`cluster_version` is not supported: setting it fails validation.
+
+A node pool upgrade rolls the pool in place: AKS adds surge nodes, cordons and
+drains old nodes, and replaces them with nodes on the new version. Drains
+respect PodDisruptionBudgets, so a budget that allows no evictions holds up its
+pool. Upgrades cannot be undone, and a minor upgrade can move nodes to a newer
+default OS image; for example, 1.34 to 1.35 moves Ubuntu nodes from 22.04 to
+24.04.
+
+On an existing cluster created with an explicit version and the `patch`
+channel, the first apply updates the cluster in place to the `stable` channel
+and changes no version, cluster or node pool. The upstream module also replaces
+its version-tracking helpers (`null_resource` keepers, `time_sleep` and
+`azapi_update_resource`) once; the `azapi_update_resource` helper sends one
+update to the cluster with no Kubernetes version.
+
+Run `bash infra/azure-aks-provision/tests/check_automatic_channel_upgrade.sh`
 from the repository root after `terraform init -backend=false` in this module.
-It applies the default version with mock providers, then checks that the same
-version plans no change and the next minor updates every pool without
-replacing the cluster or a node pool.
-
-AKS upgrades one minor version at a time, so raise `cluster_version` by one
-minor per apply. Upgrades cannot be undone: AKS does not downgrade the control
-plane or node pools. `automatic_channel_upgrade = "patch"` keeps patch versions
-current within the minor in maintenance windows. A minor upgrade can also move
-nodes to a newer default OS image, which the Terraform plan does not show; for
-example, 1.34 to 1.35 moves Ubuntu nodes from 22.04 to 24.04.
+It checks that a new cluster plans the `stable` channel with no versions, and
+that an existing cluster at 1.34 on the `patch` channel plans only the channel
+change.
 
 ### Node counts
 

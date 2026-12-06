@@ -95,8 +95,14 @@ variable "public_root_domain" {
 
 variable "cluster_version" {
   type        = string
-  description = "The Kubernetes version to use for the AKS cluster."
-  default     = "1.34"
+  default     = null
+  nullable    = true
+  description = "Not supported. Must be unset; AKS manages Kubernetes versions on the stable channel."
+
+  validation {
+    condition     = var.cluster_version == null
+    error_message = "cluster_version is no longer supported: AKS upgrades Kubernetes on the stable channel inside maintenance_window_auto_upgrade. Remove it, and use maintenance_window_auto_upgrade.not_allowed to freeze upgrades."
+  }
 }
 
 variable "node_os_channel_upgrade" {
@@ -174,7 +180,7 @@ variable "maintenance_window_auto_upgrade" {
     utc_offset  = "+00:00"
   }
   nullable    = true
-  description = "AKS planned maintenance schedule (aksManagedAutoUpgradeSchedule) for Kubernetes patch auto-upgrades. frequency is Weekly, AbsoluteMonthly or RelativeMonthly; duration is in hours (4-24); start_time is HH:mm in the utc_offset timezone; not_allowed takes RFC3339 start/end pairs. Defaults to Sundays 00:00-08:00 UTC. Set to null to let Azure upgrade at any time."
+  description = "AKS planned maintenance schedule (aksManagedAutoUpgradeSchedule) for Kubernetes auto-upgrades on the stable channel. frequency is Weekly, AbsoluteMonthly or RelativeMonthly; duration is in hours (4-24); start_time is HH:mm in the utc_offset timezone; not_allowed takes RFC3339 start/end pairs. Defaults to Sundays 00:00-08:00 UTC. Set to null to let Azure upgrade at any time."
 
   validation {
     condition     = var.maintenance_window_auto_upgrade == null || contains(["Weekly", "AbsoluteMonthly", "RelativeMonthly"], try(var.maintenance_window_auto_upgrade.frequency, ""))
