@@ -328,11 +328,6 @@ variable "ebpf_data_plane" {
   }
 
   validation {
-    condition     = var.ebpf_data_plane != "cilium" || var.network_plugin_mode == "overlay"
-    error_message = "ebpf_data_plane = 'cilium' requires network_plugin_mode to be 'overlay'."
-  }
-
-  validation {
     condition = var.ebpf_data_plane != "cilium" || alltrue([
       for pool in values(var.aks_node_pools) :
       !startswith(lower(coalesce(pool.os_sku, "Ubuntu")), "windows")

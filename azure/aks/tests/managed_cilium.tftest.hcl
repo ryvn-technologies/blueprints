@@ -86,17 +86,6 @@ run "managed_cilium_accepts_linux_pool_with_default_os_sku" {
   }
 }
 
-run "managed_cilium_rejects_flat_networking" {
-  command = plan
-
-  variables {
-    ebpf_data_plane     = "cilium"
-    network_plugin_mode = "flat"
-  }
-
-  expect_failures = [var.ebpf_data_plane]
-}
-
 run "managed_cilium_rejects_windows_pools" {
   command = plan
 
