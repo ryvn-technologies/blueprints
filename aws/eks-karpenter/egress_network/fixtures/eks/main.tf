@@ -37,8 +37,7 @@ module "cluster" {
   skip_dns_provisioning                = true
   create_cluster_kms_key               = false
   cluster_bootstrap_perms              = true
-  provisioner_egress_cidrs             = [var.operator_cidr]
-  cluster_endpoint_public_access_cidrs = []
+  cluster_endpoint_public_access_cidrs = [var.operator_cidr]
   create_s3_gateway_endpoint           = false
   cluster_addons = {
     vpc-cni = { configuration_values = jsonencode({ enableNetworkPolicy = "true" }) }

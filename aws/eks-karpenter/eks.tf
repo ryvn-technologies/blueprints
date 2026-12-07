@@ -191,16 +191,13 @@ module "eks" {
   # route node traffic out through the existing inspection path.
   endpoint_private_access = true
 
-  # The public endpoint stays reachable from the static egress addresses of the
-  # provisioner that provisions this environment, so it can install and
-  # reconcile the agent, plus whatever the caller allows. Everything else is
-  # denied.
-  endpoint_public_access = true
-  endpoint_public_access_cidrs = concat(
-    var.cluster_endpoint_public_access_cidrs,
-    var.provisioner_egress_cidrs
-  )
-  enable_irsa = true
+  # Off unless the caller lists CIDRs. The agent runner reaches the cluster over
+  # the private endpoint.
+  endpoint_public_access = length(var.cluster_endpoint_public_access_cidrs) > 0
+  # Left unset while the public endpoint is off: EKS then keeps the last CIDRs,
+  # ignores new ones and rejects an update that changes only the CIDRs.
+  endpoint_public_access_cidrs = length(var.cluster_endpoint_public_access_cidrs) > 0 ? var.cluster_endpoint_public_access_cidrs : null
+  enable_irsa                  = true
 
   # Configure executor maintenance access merged with additional access entries
   access_entries = local.ryvn_access_entries

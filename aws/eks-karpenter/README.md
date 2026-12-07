@@ -18,10 +18,10 @@ knobs those docs expose.
 - **Network**: three-AZ VPC with public, private and intra subnets, single NAT
   gateway, an S3 gateway endpoint on the private route table, optional flow
   logs and optional transit gateway landing-pad subnets.
-- **Cluster**: EKS with a private endpoint plus a public endpoint restricted to
-  the Ryvn control plane and any CIDRs you allow, control-plane logging, IRSA
+- **Cluster**: EKS with a private API endpoint, control-plane logging, IRSA
   and Pod Identity, and envelope encryption with a customer-managed KMS key by
-  default.
+  default. The public API endpoint is off unless you list CIDRs in
+  `cluster_endpoint_public_access_cidrs`.
 - **Node groups**: a small `CriticalAddonsOnly` system group for the components
   Karpenter itself depends on; all other capacity comes from Karpenter.
 - **Add-ons**: CoreDNS, kube-proxy, EBS CSI, EFS CSI, Pod Identity agent, and
@@ -162,7 +162,7 @@ on an existing environment it is a reviewed maintenance event, not a toggle.
 | `pod_identity_associations` | Extra Pod Identity associations | `{}` |
 | `terraform_executor_policies` | Replace the Ryvn agent's default IAM policy | `[]` |
 | `iam_permissions_boundary_arn` | Permissions boundary for every role created | `null` |
-| `cluster_endpoint_public_access_cidrs` | Additional CIDRs allowed on the public API endpoint | `[]` |
+| `cluster_endpoint_public_access_cidrs` | CIDRs that can reach the public API endpoint. The endpoint is off when this list is empty | `[]` |
 | `skip_dns_provisioning` | Skip both Route 53 zones | `false` |
 
 See `variables.tf` for the full set, including the `byo_*_subnet_cidrs`
