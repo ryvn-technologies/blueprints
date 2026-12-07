@@ -85,9 +85,12 @@ spec:
       group: azure
       condition: '{{ eq EnvironmentProviderType "azure" }}'
       options:
-        - value: Basic
-        - value: Standard
-        - value: Premium
+        - label: Basic
+          value: Basic
+        - label: Standard
+          value: Standard
+        - label: Premium
+          value: Premium
   outputs:
     - name: registryHost
       type: string
