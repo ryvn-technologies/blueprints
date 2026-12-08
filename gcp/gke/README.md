@@ -27,7 +27,9 @@ knobs those docs expose.
 - **Cluster**: regional GKE with private nodes and a private control-plane
   endpoint, reached over the IAM-gated DNS-based endpoint, Workload Identity
   with `GKE_METADATA` on every node, and secure boot and integrity monitoring on
-  the node pools. Kubernetes Secrets are encrypted with a Cloud KMS key (created
+  the node pools. With `agent_install_via_runner_enabled` set, the DNS-based
+  endpoint accepts no user traffic, so clients reach the cluster only over the
+  private endpoint. Kubernetes Secrets are encrypted with a Cloud KMS key (created
   here unless you bring your own or opt out). Control-plane and system logs go to
   Cloud Logging; managed Prometheus and the HTTP load balancing add-on are off —
   Ryvn ships its own collector and ingress. Dataplane V2 (with FQDN network
@@ -156,6 +158,7 @@ host project setup as Terraform.
 | `create_cluster_kms_key` / `existing_cluster_kms_key_name` | Cloud KMS key for Secrets encryption: created here, or bring your own | `true` / `null` |
 | `datapath_provider` | `ADVANCED_DATAPATH` for Dataplane V2; only applied at creation | `"DATAPATH_PROVIDER_UNSPECIFIED"` |
 | `deletion_protection` | Block Terraform from destroying the cluster and DNS zones | `false` |
+| `agent_install_via_runner_enabled` | The control plane sets this when an agent runner installs the agent. `true` blocks user traffic to the DNS-based endpoint | `false` |
 | `cost_allocation_enabled` | GKE cost allocation: cluster, namespace, and Kubernetes labels in the BigQuery billing export | `false` |
 | `dns_cache_enabled` | NodeLocal DNSCache add-on; toggling it on an existing cluster re-creates all nodes | `false` |
 | `terraform_executor_policies` | Replace the Ryvn agent's default grants with `roles`, `permissions`, and/or conditional `bindings` | `{}` |

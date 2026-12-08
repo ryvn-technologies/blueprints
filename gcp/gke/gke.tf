@@ -128,6 +128,10 @@ locals {
   # Keep the saved list; other regions use defaults recalculated each plan.
   region_zones = alltrue([for zone in local.saved_zones : startswith(zone, "${var.region}-")]) ? local.saved_zones : local.default_zones
   zones        = length(var.zones) > 0 ? var.zones : local.region_zones
+
+  # Without an agent runner, the provisioner installs the agent over the DNS-based endpoint.
+  # See https://cloud.google.com/kubernetes-engine/docs/concepts/network-isolation#dns-based_endpoint
+  dns_allow_external_traffic = !var.agent_install_via_runner_enabled
 }
 
 # GKE cluster
@@ -161,10 +165,8 @@ module "gke" {
   # Private cluster configuration
   enable_private_nodes = true
   # The provider toggles this in place, so existing clusters pick it up on their next apply.
-  enable_private_endpoint = true
-  # Lets Ryvn bootstrap the agent during provisioning over the DNS-based endpoint, which is gated by IAM.
-  # See https://cloud.google.com/kubernetes-engine/docs/concepts/network-isolation#dns-based_endpoint
-  dns_allow_external_traffic = true
+  enable_private_endpoint    = true
+  dns_allow_external_traffic = local.dns_allow_external_traffic
 
   # `DATAPATH_PROVIDER_UNSPECIFIED` is both our default and the upstream
   # module's, so an environment that does not set this stays unchanged.

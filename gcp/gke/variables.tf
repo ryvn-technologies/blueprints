@@ -184,6 +184,12 @@ variable "skip_dns_provisioning" {
   default     = false
 }
 
+variable "agent_install_via_runner_enabled" {
+  description = "Whether an agent runner inside the network installs the agent. When true, the DNS-based API server endpoint accepts no user traffic. The control plane sets this."
+  type        = bool
+  default     = false
+}
+
 variable "deletion_protection" {
   description = "Blocks Terraform from destroying the cluster and DNS zones until it is explicitly disabled and applied before deprovisioning."
   type        = bool
