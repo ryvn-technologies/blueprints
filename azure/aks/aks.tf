@@ -1,23 +1,21 @@
 data "azurerm_client_config" "current" {}
 
 locals {
-  # Existing tags and the log workspace use the reverse of the AKS resource name.
-  cluster_name                  = trim("${var.environment_name}-aks", "-")
-  cluster_label                 = "aks-${var.environment_name}"
+  cluster_name                  = "aks-${var.environment_name}"
   aks_managed_outbound_ip_count = 1
   use_udr_egress                = var.existing_route_table_id != null || var.egress_firewall.enabled
   udr_route_table_id            = var.egress_firewall.enabled ? local.egress_route_table_id : var.existing_route_table_id
   tags = merge({
     Environment = var.environment_name
     Terraform   = "true"
-    Cluster     = local.cluster_label
+    Cluster     = local.cluster_name
   }, var.tags)
 
   # Azure auto-generates the node resource group as "MC_<rg>_<cluster>_<location>",
   # which can exceed Azure's 80-char limit on long environment names. When it would
   # overflow, set our own short name; otherwise leave null so existing clusters keep
   # the MC_* names already in their state and avoid a ForceNew replacement.
-  azure_default_node_rg    = "MC_ryvn-rg-${var.environment_name}_${local.cluster_name}_${var.location}"
+  azure_default_node_rg    = "MC_ryvn-rg-${var.environment_name}_${var.environment_name}-aks_${var.location}"
   node_resource_group_name = length(local.azure_default_node_rg) > 80 ? "ryvn-nrg-${var.environment_name}" : null
 
   # Define default node pools similar to EKS
@@ -104,14 +102,6 @@ locals {
       )
     )
   }
-  system_node_pool_subnet_id = local.resolved_node_pool_subnet_ids[local.node_pool_subnets.system]
-}
-
-resource "azurerm_user_assigned_identity" "cluster" {
-  name                = "${local.cluster_label}-identity"
-  location            = var.location
-  resource_group_name = azurerm_resource_group.rg.name
-  tags                = local.tags
 }
 
 module "aks" {
@@ -119,7 +109,6 @@ module "aks" {
   version = "11.7.0"
 
   prefix                          = var.environment_name
-  cluster_name                    = local.cluster_name
   node_resource_group             = local.node_resource_group_name
   resource_group_name             = azurerm_resource_group.rg.name
   location                        = var.location
@@ -181,8 +170,6 @@ module "aks" {
   load_balancer_profile_managed_outbound_ip_count = local.use_udr_egress ? null : local.aks_managed_outbound_ip_count
   net_profile_outbound_type                       = local.use_udr_egress ? "userDefinedRouting" : "loadBalancer"
   private_cluster_enabled                         = false
-  api_server_vnet_integration_enabled             = local.api_server_vnet_integration_enabled
-  api_server_subnet_id                            = one(azurerm_subnet.api_server[*].id)
 
   # The archived Azure/aks module still requires overlay or a pod subnet for Cilium, which AKS no
   # longer does. A null pod subnet ID passes that check without setting a pod subnet.
@@ -196,9 +183,7 @@ module "aks" {
     observability_enabled = true
   } : null
 
-  # Control-plane and workload identities
-  identity_type             = "UserAssigned"
-  identity_ids              = [azurerm_user_assigned_identity.cluster.id]
+  # Enable workload identity
   oidc_issuer_enabled       = true
   workload_identity_enabled = true
 
@@ -208,7 +193,7 @@ module "aks" {
   role_based_access_control_enabled = true
   sku_tier                          = "Standard"
   vnet_subnet = {
-    id = local.system_node_pool_subnet_id
+    id = local.resolved_node_pool_subnet_ids["private-1"] # System nodes in private-1
   }
 
   # Additional node pools
@@ -234,9 +219,7 @@ module "aks" {
     azurerm_subnet_route_table_association.node_pool,
     azurerm_subnet_route_table_association.egress_node_pool,
     module.egress_firewall,
-    azurerm_user_assigned_identity.ryvn_agent,
-    azurerm_role_assignment.aks_network_contributor,
-    azurerm_role_assignment.aks_route_table_contributor,
+    azurerm_user_assigned_identity.ryvn_agent
   ]
 }
 
@@ -265,17 +248,6 @@ resource "azapi_update_resource" "cluster_secrets_encryption" {
   depends_on = [module.aks]
 }
 
-# If a cluster update fails, such as the VNet Integration conversion, AKS marks the
-# cluster Failed but keeps the new settings. The next apply then finds no change.
-# This check only warns, so a failed AKS upgrade does not block other changes. To
-# recover, run the `az aks update` command from the warning, then apply again.
-check "cluster_state" {
-  assert {
-    condition     = try(data.azapi_resource.cluster.output.properties.provisioningState, null) != "Failed"
-    error_message = "AKS reports the cluster as Failed. Run `az aks update --resource-group ryvn-rg-${var.environment_name} --name ${local.cluster_name} --yes` to finish the operation, then apply again."
-  }
-}
-
 # Grant cluster admin permissions to the terraform executor if bootstrap perms are enabled
 resource "azurerm_role_assignment" "cluster_admin" {
   count                = var.cluster_bootstrap_perms ? 1 : 0
@@ -300,16 +272,16 @@ resource "azurerm_role_assignment" "cluster_viewer" {
   ]
 }
 
-# AKS needs this grant before it can join the API server subnet and manage internal load balancers.
+# Grant Network Contributor role to AKS control plane managed identity for Intneral Load Balancer management
+# See note here: https://learn.microsoft.com/en-us/azure/aks/internal-lb?tabs=set-service-annotations#use-private-networks
 resource "azurerm_role_assignment" "aks_network_contributor" {
   scope                = local.resolved_vnet_id
   role_definition_name = "Network Contributor"
-  principal_id         = azurerm_user_assigned_identity.cluster.principal_id
+  principal_id         = module.aks.cluster_identity.principal_id
 
-  # AKS can still act with the old identity during the cluster update.
-  lifecycle {
-    create_before_destroy = true
-  }
+  depends_on = [
+    module.aks
+  ]
 }
 
 # Grant Network Contributor on the UDR route table (caller-supplied or managed
@@ -321,10 +293,9 @@ resource "azurerm_role_assignment" "aks_route_table_contributor" {
   count                = local.use_udr_egress ? 1 : 0
   scope                = local.udr_route_table_id
   role_definition_name = "Network Contributor"
-  principal_id         = azurerm_user_assigned_identity.cluster.principal_id
+  principal_id         = module.aks.cluster_identity.principal_id
 
-  # AKS can still act with the old identity during the cluster update.
-  lifecycle {
-    create_before_destroy = true
-  }
+  depends_on = [
+    module.aks
+  ]
 }

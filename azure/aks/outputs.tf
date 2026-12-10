@@ -57,25 +57,10 @@ output "cluster" {
     "name"                   = module.aks.aks_name
     "cluster_ca_certificate" = module.aks.cluster_ca_certificate
     "cluster_fqdn"           = module.aks.cluster_fqdn
-    "api_server_private_ip"  = local.api_server_private_ip
     "oidc_issuer_url"        = module.aks.oidc_issuer_url
     "location"               = module.aks.location
   }
-  description = "A map of AKS cluster attributes: id, name, cluster_ca_certificate, cluster_fqdn, api_server_private_ip, oidc_issuer_url, location. api_server_private_ip is the API server's address inside the VNet, or null without API Server VNet Integration. Local accounts are disabled, so no static kubeconfig or client certificate is exported; clients authenticate with Entra tokens."
-}
-
-output "runner" {
-  description = "Settings for the short-lived VM that installs the agent from inside the VNet."
-  value = {
-    resource_group_id  = module.runner.resource_group_id
-    location           = var.location
-    subnet_id          = local.system_node_pool_subnet_id
-    zones              = local.azs
-    vm_size            = local.merged_node_pools.system.vm_size
-    identity_id        = module.runner.identity_id
-    identity_client_id = module.runner.identity_client_id
-    image              = module.runner.image
-  }
+  description = "A map of AKS cluster attributes: id, name, cluster_ca_certificate, cluster_fqdn, oidc_issuer_url, location. Local accounts are disabled, so no static kubeconfig or client certificate is exported; clients authenticate with Entra tokens."
 }
 
 output "cluster_oidc_issuer_url" {

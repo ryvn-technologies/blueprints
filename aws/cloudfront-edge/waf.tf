@@ -1,8 +1,8 @@
 module "waf_ip_set" {
   for_each = local.create_waf ? local.waf_ip_sets : {}
 
-  source  = "aws-ss/wafv2/aws//modules/ip-set"
-  version = "4.2.0"
+  # Vendored with create_before_destroy added; see modules/wafv2/README.md.
+  source = "./modules/wafv2/modules/ip-set"
 
   providers = {
     aws = aws.us_east_1
@@ -20,8 +20,9 @@ module "waf_ip_set" {
 module "waf" {
   count = local.create_waf ? 1 : 0
 
-  source  = "aws-ss/wafv2/aws"
-  version = "4.2.0"
+  # Vendored from https://github.com/aws-ss/terraform-aws-wafv2/tree/v4.2.0 with
+  # data_protection_config added; see its README.md.
+  source = "./modules/wafv2"
 
   providers = {
     aws = aws.us_east_1
@@ -35,6 +36,7 @@ module "waf" {
   default_action          = local.waf_default_action
   default_custom_response = var.waf_advanced.default_custom_response
   association_config      = var.waf_advanced.association_config
+  data_protection_config  = var.waf_advanced.data_protection_config
   visibility_config = {
     cloudwatch_metrics_enabled = var.waf_advanced.visibility_config.cloudwatch_metrics_enabled
     metric_name                = local.waf_metric_name

@@ -126,10 +126,22 @@ spec:
     - name: ipAllowList
       type: array
       default: []
-      description: CIDR blocks allowed to reach CloudFront. Leave empty to allow all sources.
+      description: CIDR blocks allowed to reach CloudFront.
       displayName: IP Allow List
       group: waf
       condition: '{{ eq (input "webAclArn") "" }}'
+    - name: wafDefaultAction
+      type: string
+      default: allow
+      description: Action to perform when no terminating rule (Allow or Block) matches; Count rules do not stop evaluation. An IP allow list with entries forces Block.
+      displayName: Default Action
+      group: waf
+      condition: '{{ eq (input "webAclArn") "" }}'
+      options:
+        - label: Allow
+          value: allow
+        - label: Block
+          value: block
     - name: wafCommonRuleSetAction
       type: string
       default: count
@@ -210,6 +222,13 @@ spec:
       displayName: Additional Rules
       group: waf
       multiline: true
+      condition: '{{ eq (input "webAclArn") "" }}'
+    - name: wafRedactedHeaders
+      type: array
+      default: []
+      description: Request headers whose values AWS WAF replaces with `REDACTED` in WAF logs and sampled requests, such as `authorization`, `cookie` or `x-api-key`. Applies whether or not WAF logging is enabled.
+      displayName: Redacted Headers
+      group: waf
       condition: '{{ eq (input "webAclArn") "" }}'
     - name: webAclArn
       type: string
@@ -416,11 +435,22 @@ spec:
         waf:
           allowed_ips: {{ input "ipAllowList" | toJson }}
         {{- end }}
-        {{- if and (eq (input "webAclArn") "") (or (input "enableWafLogging") (ne (input "wafCommonRuleSetAction") "disabled") (ne (input "wafKnownBadInputsAction") "disabled") (ne (input "wafAmazonIpReputationAction") "disabled") (ne (input "wafAnonymousIpAction") "disabled") (input "wafAdditionalRules" | fromYamlArray)) }}
+        {{- if and (eq (input "webAclArn") "") (or (input "enableWafLogging") (eq (input "wafDefaultAction") "block") (gt (len (input "wafRedactedHeaders")) 0) (ne (input "wafCommonRuleSetAction") "disabled") (ne (input "wafKnownBadInputsAction") "disabled") (ne (input "wafAmazonIpReputationAction") "disabled") (ne (input "wafAnonymousIpAction") "disabled") (input "wafAdditionalRules" | fromYamlArray)) }}
         waf_advanced:
+          {{- if eq (input "wafDefaultAction") "block" }}
+          default_action: block
+          {{- end }}
           {{- if input "enableWafLogging" }}
           enabled_logging_configuration: true
           log_destination_configs: '{{ input "wafLogBucketArn" }}'
+          {{- end }}
+          {{- if gt (len (input "wafRedactedHeaders")) 0 }}
+          data_protection_config:
+            data_protection:
+              - action: SUBSTITUTION
+                field:
+                  field_type: SINGLE_HEADER
+                  field_keys: {{ input "wafRedactedHeaders" | toJson }}
           {{- end }}
           {{- if or (ne (input "wafCommonRuleSetAction") "disabled") (ne (input "wafKnownBadInputsAction") "disabled") (ne (input "wafAmazonIpReputationAction") "disabled") (ne (input "wafAnonymousIpAction") "disabled") (input "wafAdditionalRules" | fromYamlArray) }}
           rule:
