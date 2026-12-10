@@ -39,7 +39,7 @@ module "postgres" {
 | `iam_database_authentication_enabled` | Enable IAM authentication and create separate database-login policies | `false` |
 | `iam_read_only_username` | Existing or separately provisioned read-only login to authorize | `null` |
 | `iam_read_write_username` | Existing or separately provisioned read-write login to authorize | `null` |
-| `engine_version` | PostgreSQL version (13-17) | `"16"` |
+| `engine_version` | PostgreSQL version (13-18) | `"16"` |
 | `instance_class` | RDS instance class | `"db.t3.medium"` |
 | `storage_gb` | Initial storage in GiB (can only increase) | `20` |
 | `max_storage_gb` | Max storage for autoscaling (0 to disable) | `100` |

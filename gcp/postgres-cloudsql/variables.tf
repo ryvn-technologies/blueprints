@@ -49,8 +49,8 @@ variable "postgres_version" {
   default     = "16"
 
   validation {
-    condition     = contains(["14", "15", "16", "17"], var.postgres_version)
-    error_message = "Supported PostgreSQL versions are 14, 15, 16, 17."
+    condition     = contains(["14", "15", "16", "17", "18"], var.postgres_version)
+    error_message = "Supported PostgreSQL versions are 14, 15, 16, 17, 18."
   }
 }
 

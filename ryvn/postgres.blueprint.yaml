@@ -6,7 +6,7 @@ spec:
   description: |
     Provisions a managed Postgres instance using each cloud's native service -- RDS on AWS, Cloud SQL on GCP, Flexible Server on Azure. The blueprint picks the right Terraform module based on your environment's cloud provider, so your other installations reference the same outputs regardless of where they run.
 
-    Instances get encryption at rest (with your own KMS or Key Vault key if you supply one) and automated backups. You choose the Postgres version (14--17), instance size (small maps to db.t3.medium on AWS, medium to db.r7g.large, large to db.r7g.xlarge -- with equivalent tiers on GCP and Azure), and backup retention. High availability adds a standby replica with automatic failover.
+    Instances get encryption at rest (with your own KMS or Key Vault key if you supply one) and automated backups. You choose the Postgres version (14--18), instance size (small maps to db.t3.medium on AWS, medium to db.r7g.large, large to db.r7g.xlarge -- with equivalent tiers on GCP and Azure), and backup retention. High availability adds a standby replica with automatic failover.
 
     Outputs include `host`, `port`, `connectionString`, and credentials. Other installations in the same environment can reference these outputs to connect without manual configuration.
 
@@ -61,6 +61,8 @@ spec:
       displayName: Version
       group: engine
       options:
+        - label: "18"
+          value: "18"
         - label: "17"
           value: "17"
         - label: "16"

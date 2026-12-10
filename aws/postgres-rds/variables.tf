@@ -22,8 +22,8 @@ variable "engine_version" {
   default     = "16"
 
   validation {
-    condition     = can(regex("^(17|16|15|14|13)(\\.\\d+)?$", var.engine_version))
-    error_message = "Supported PostgreSQL versions are 13-17, optionally with minor version (e.g. 16.4)."
+    condition     = can(regex("^(18|17|16|15|14|13)(\\.\\d+)?$", var.engine_version))
+    error_message = "Supported PostgreSQL versions are 13-18, optionally with minor version (e.g. 16.4)."
   }
 }
 
