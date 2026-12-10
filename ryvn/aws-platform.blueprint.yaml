@@ -11,6 +11,9 @@ spec:
     The defaults (m and r instance families, 4--32 vCPUs, 128 GiB ephemeral disk) work for most workloads. Define custom Karpenter NodePools and EC2NodeClasses if you need GPU nodes, specific AMIs, or dedicated instance store policies.
   displayName: AWS EKS Platform
   inputGroups:
+  - name: imageGarbageCollection
+    description: Control when nodes remove unused container images based on disk use. Leave both at 0 to keep node defaults; otherwise set both to whole numbers from 10 to 85 with low below high. Changing either replaces nodes.
+    displayName: Image Garbage Collection
   - name: observability
     description: Log collection, metrics forwarding, and optional log redaction.
     displayName: Observability
@@ -47,6 +50,18 @@ spec:
     default: 128Gi
     description: Ephemeral disk per node for container images, logs, and scratch data. Lost when the node is replaced. Increase this if your images are large or workloads write a lot to local disk.
     displayName: Node Disk Size
+  - name: imageGCHighThresholdPercent
+    type: number
+    default: 0
+    description: Disk usage percentage at which kubelet starts removing unused container images.
+    displayName: High Threshold (%)
+    group: imageGarbageCollection
+  - name: imageGCLowThresholdPercent
+    type: number
+    default: 0
+    description: Disk usage percentage at which kubelet stops removing unused container images.
+    displayName: Low Threshold (%)
+    group: imageGarbageCollection
   - name: customNodePools
     type: string
     default: ''
@@ -56,7 +71,7 @@ spec:
   - name: customNodeClasses
     type: string
     default: ''
-    description: Define custom Karpenter EC2NodeClasses with specific AMIs, block device mappings, instance store policies, or image garbage collection thresholds. Merged with the default node class; diskSize no longer applies when set. Provide as YAML.
+    description: Define custom Karpenter EC2NodeClasses with specific AMIs, block device mappings, instance store policies, or image garbage collection thresholds. Merged with the default node class; diskSize, imageGCHighThresholdPercent, and imageGCLowThresholdPercent no longer apply when set. Provide as YAML.
     displayName: Custom Node Classes
     multiline: true
   - name: capacityBuffers
@@ -301,9 +316,10 @@ spec:
       {{- if input "customNodeClasses" }}
       nodeClasses:
         {{- input "customNodeClasses" | nindent 2 }}
-      {{- else if ne (input "diskSize") "128Gi" }}
+      {{- else if or (ne (input "diskSize") "128Gi") (input "imageGCHighThresholdPercent") (input "imageGCLowThresholdPercent") }}
       nodeClasses:
         ryvn-ec2-node-class:
+          {{- if ne (input "diskSize") "128Gi" }}
           blockDeviceMappings:
             - deviceName: /dev/xvda
               ebs:
@@ -315,6 +331,12 @@ spec:
                 volumeSize: {{ input "diskSize" }}
                 volumeType: gp3
                 encrypted: true
+          {{- end }}
+          {{- if or (input "imageGCHighThresholdPercent") (input "imageGCLowThresholdPercent") }}
+          kubelet:
+            imageGCHighThresholdPercent: {{ input "imageGCHighThresholdPercent" }}
+            imageGCLowThresholdPercent: {{ input "imageGCLowThresholdPercent" }}
+          {{- end }}
       {{- end }}
       
       {{- if input "customNodePools" }}
