@@ -163,6 +163,8 @@ Setting `ipAllowList` flips the WebACL's default action to block and appends the
 - allowlisted IP, request another rule blocks → blocked
 - any other IP → `403`
 
+The WebACL this blueprint creates always replaces the values of the `authorization` and `cookie` request headers with `REDACTED` in WAF logs and sampled requests. Cookie names stay visible, for example `session=REDACTED`, and AWS WAF leaves the value of its own `aws-waf-token` cookie unchanged.
+
 ### wafAdditionalRules
 
 Adds rules to the WebACL as a YAML list in the `rule` format of the [aws-ss/wafv2][aws-ss-wafv2] Terraform module, whose fields follow the AWS WAF API. Any rule type works: managed rule groups, including groups not listed above and groups with rule action overrides or scope-down statements, and your own rules such as rate-based, geo match, or label match rules.

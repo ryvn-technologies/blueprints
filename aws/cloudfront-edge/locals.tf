@@ -250,6 +250,40 @@ locals {
       )
     })
   ]
+  # The WebACL always replaces these header values with REDACTED, with no
+  # exceptions. Header SUBSTITUTION entries from waf_advanced that set no
+  # exception are merged into the same entry. Other entries pass through.
+  waf_always_redacted_headers = ["authorization", "cookie"]
+  waf_data_protection_input   = try(var.waf_advanced.data_protection_config.data_protection, [])
+  waf_data_protection_merged = [
+    for protection in local.waf_data_protection_input :
+    protection.field.field_type == "SINGLE_HEADER" &&
+    protection.action == "SUBSTITUTION" &&
+    !coalesce(protection.exclude_rate_based_details, false) &&
+    !coalesce(protection.exclude_rule_match_details, false)
+  ]
+  waf_data_protection_config = {
+    data_protection = concat(
+      [{
+        action                     = "SUBSTITUTION"
+        exclude_rate_based_details = null
+        exclude_rule_match_details = null
+        field = {
+          field_type = "SINGLE_HEADER"
+          field_keys = distinct([
+            for key in concat(local.waf_always_redacted_headers, flatten([
+              for index, protection in local.waf_data_protection_input : coalesce(protection.field.field_keys, [])
+              if local.waf_data_protection_merged[index]
+            ])) : lower(key)
+          ])
+        }
+      }],
+      [
+        for index, protection in local.waf_data_protection_input : protection
+        if !local.waf_data_protection_merged[index]
+      ],
+    )
+  }
   web_acl_arn = (
     local.create_waf ?
     module.waf[0].aws_wafv2_arn :

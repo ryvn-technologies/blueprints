@@ -933,7 +933,7 @@ variable "waf" {
 }
 
 variable "waf_advanced" {
-  description = "Advanced passthrough inputs for the upstream aws-ss/wafv2/aws module. These names intentionally match the child module, except this wrapper still fixes scope, region, association wiring, and resource_arn for CloudFront."
+  description = "Advanced passthrough inputs for the upstream aws-ss/wafv2/aws module. These names intentionally match the child module, except this wrapper still fixes scope, region, association wiring, and resource_arn for CloudFront. data_protection_config applies only when the WebACL is created; it does not create one on its own. The WebACL always replaces the authorization and cookie header values with REDACTED, and header SUBSTITUTION entries with no exceptions are merged with them into one entry."
   type = object({
     name        = optional(string, "")
     description = optional(string)
@@ -948,6 +948,17 @@ variable "waf_advanced" {
       })), [])
     }))
     association_config = optional(map(any))
+    data_protection_config = optional(object({
+      data_protection = list(object({
+        action                     = string
+        exclude_rate_based_details = optional(bool)
+        exclude_rule_match_details = optional(bool)
+        field = object({
+          field_type = string
+          field_keys = optional(list(string))
+        })
+      }))
+    }))
 
     visibility_config = optional(object({
       cloudwatch_metrics_enabled = optional(bool, true)
@@ -987,6 +998,29 @@ variable "waf_advanced" {
       (var.waf_advanced.log_destination_configs == null ? true : trimspace(var.waf_advanced.log_destination_configs) == var.waf_advanced.log_destination_configs)
     )
     error_message = "waf_advanced string fields must not have leading or trailing whitespace."
+  }
+
+  validation {
+    condition = alltrue(flatten([
+      for protection in try(var.waf_advanced.data_protection_config.data_protection, []) : [
+        for key in coalesce(protection.field.field_keys, []) : key != "" && trimspace(key) == key
+      ]
+    ]))
+    error_message = "waf_advanced.data_protection_config field_keys entries must be non-empty with no leading or trailing whitespace."
+  }
+
+  validation {
+    condition = alltrue([
+      for protection in try(var.waf_advanced.data_protection_config.data_protection, []) :
+      protection.field.field_type != "SINGLE_HEADER" ||
+      (
+        protection.action == "SUBSTITUTION" &&
+        !coalesce(protection.exclude_rate_based_details, false) &&
+        !coalesce(protection.exclude_rule_match_details, false)
+      ) ||
+      length(setintersection(["authorization", "cookie"], [for key in coalesce(protection.field.field_keys, []) : lower(key)])) == 0
+    ])
+    error_message = "waf_advanced.data_protection_config: authorization and cookie are always replaced with REDACTED. List them only in a SINGLE_HEADER SUBSTITUTION entry with no exceptions."
   }
 
   validation {
@@ -1032,7 +1066,8 @@ variable "web_acl_arn" {
           length(var.waf_advanced.custom_response_body) > 0 ||
           length(var.waf_advanced.token_domains) > 0 ||
           var.waf_advanced.redacted_fields != null ||
-          var.waf_advanced.logging_filter != null
+          var.waf_advanced.logging_filter != null ||
+          var.waf_advanced.data_protection_config != null
         )
       )
     )
