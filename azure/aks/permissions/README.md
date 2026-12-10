@@ -90,16 +90,17 @@ do not substitute administrator credentials for that check.
 | Network operation polling | asynchronous gateway, NSG, subnet and public-IP operations | `Microsoft.Network/locations/operations/read`, `locations/operationResults/read` |
 | Egress diagnostics | Log Analytics workspace and firewall diagnostic setting | `Microsoft.Insights/diagnosticSettings/read|write|delete`, `Microsoft.OperationalInsights/workspaces/read|write|delete|sharedKeys/action` |
 | DNS | public zone, private zones for internal domain, PostgreSQL and Redis, VNet links | `Microsoft.Network/dnszones/read|write|delete`, `dnszones/*/read` (SOA read-back), `privateDnsZones/read|write|delete`, `privateDnsZones/*/read`, `privateDnsZones/virtualNetworkLinks/read|write|delete` |
-| Cluster | AKS with Azure RBAC, workload identity, two node pools | `Microsoft.ContainerService/managedClusters/read|write|delete`, `managedClusters/agentPools/read|write|delete`, `managedClusters/maintenanceConfigurations/read|write|delete` (node OS and auto-upgrade planned maintenance windows), `managedClusters/listClusterUserCredential/action` (called by `azurerm_kubernetes_cluster` on every read), `managedClusters/availableAgentPoolVersions/read` (called by `azurerm_kubernetes_cluster_node_pool` on create and by `azurerm_kubernetes_cluster` on default node pool updates to validate `orchestrator_version`), `locations/operations/read`, `locations/operationresults/read` (long-running operation polling) |
+| Cluster | AKS with Azure RBAC, workload identity, two node pools, API Server VNet Integration on a delegated `apiserver` subnet | `Microsoft.ContainerService/managedClusters/read|write|delete`, `managedClusters/agentPools/read|write|delete`, `managedClusters/maintenanceConfigurations/read|write|delete` (node OS and auto-upgrade planned maintenance windows), `managedClusters/listClusterUserCredential/action` (called by `azurerm_kubernetes_cluster` on every read), `managedClusters/availableAgentPoolVersions/read` (called by `azurerm_kubernetes_cluster_node_pool` on create and by `azurerm_kubernetes_cluster` on default node pool updates to validate `orchestrator_version`), `locations/operations/read`, `locations/operationresults/read` (long-running operation polling) |
 | Control-plane logs | Log Analytics workspace `log-aks-<env>`, diagnostic setting on the cluster (`logging.tf`) | `Microsoft.OperationalInsights/workspaces/read|write|delete`, `workspaces/sharedKeys/action` (diagnostic destination attachment), `deletedworkspaces/read` (the provider lists soft-deleted workspaces before create), `Microsoft.Insights/diagnosticSettings/read|write|delete` |
-| Identities | ryvn-agent, external-dns (public and private) and cert-manager identities with federated credentials; kubelet identity assignment | `Microsoft.ManagedIdentity/userAssignedIdentities/read|write|delete|assign/action`, `userAssignedIdentities/federatedIdentityCredentials/read|write|delete` |
+| Identities | cluster control-plane identity; ryvn-agent, external-dns (public and private) and cert-manager identities with federated credentials; kubelet identity assignment | `Microsoft.ManagedIdentity/userAssignedIdentities/read|write|delete|assign/action`, `userAssignedIdentities/federatedIdentityCredentials/read|write|delete` |
 | Roles and assignments | agent custom role; Network Contributor / DNS Zone Contributor / Private DNS Zone Contributor / AKS RBAC Cluster Admin assignments | `Microsoft.Authorization/roleDefinitions/read|write|delete`, `roleAssignments/read|write|delete` |
+| Agent runner | Dedicated runner resource group, VM identity with AKS RBAC Cluster Admin on its cluster and a custom role for the provisioner in the runner group | The runner role grants VM and network interface read/write/delete, network interface join, and disk read/delete. Terraform reads the API server's private address from its subnet with the subscription role's subnet read; no load balancer read is needed. Launch also uses `virtualNetworks/subnets/join/action` and `userAssignedIdentities/assign/action` from the subscription role. |
 | Agent bootstrap (hub) | Kubernetes objects over the API server | none: authorised by the module's `Azure Kubernetes Service RBAC Cluster Admin` assignment, evaluated by Azure RBAC for Kubernetes; no `dataActions` |
 | Teardown | the same set in reverse | the delete actions in each group |
 
 Not needed and deliberately absent: `Microsoft.Resources/deployments/*` (no ARM templates),
 resource provider registration (`resource_provider_registrations = "none"`),
-`Microsoft.Compute/*`, `Microsoft.Storage/*`, `Microsoft.KeyVault/*`,
+`Microsoft.Compute/*` (the provisioner gets its runner compute actions on the runner group), `Microsoft.Storage/*`, `Microsoft.KeyVault/*`,
 workspace query actions or `dataActions`, `Microsoft.Insights/diagnosticSettingsCategories/*`,
 `Microsoft.Authorization/locks/*`, `Microsoft.Authorization/policyAssignments/*`, or
 application DNS record-set writes. ExternalDNS uses its existing separate identity.
@@ -182,9 +183,9 @@ boundary against a compromised hub. Levers, cheapest first:
    `befefa01-2a29-4197-83a8-272ff33ce314`, Private DNS Zone Contributor
    `b12aa53e-6015-4669-85d0-8515ebb3ae7f`, AKS RBAC Cluster Admin
    `b1ff04bb-8a4e-4dc4-8eb5-8693973ce19b`, AKS RBAC Reader
-   `7f6c6a51-bcf8-42ba-9220-52d62157d7db`, plus the environment's agent role). The agent
-   role ID is minted by Terraform today, so this needs the module to derive a stable
-   `role_definition_id` or the setup to pre-create the agent role — a follow-up.
+   `7f6c6a51-bcf8-42ba-9220-52d62157d7db`, plus the environment's agent role and its
+   `runner-machines-*` role). Both role IDs are minted by Terraform today, so this needs
+   the module to derive stable `role_definition_id`s or the setup to pre-create the roles — a follow-up.
 3. **Pre-created agent role.** Create a custom role out of band and select its full ARM
    role-definition ID through `terraform_executor_policies.role_assignments`, omitting
    `permissions`. The module then creates only agent assignments and removes its default

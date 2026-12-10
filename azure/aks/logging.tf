@@ -11,7 +11,7 @@ locals {
 }
 
 resource "azurerm_log_analytics_workspace" "control_plane" {
-  name                            = trim(substr("log-${local.cluster_name}", 0, 63), "-")
+  name                            = trim(substr("log-${local.cluster_label}", 0, 63), "-")
   location                        = var.location
   resource_group_name             = azurerm_resource_group.rg.name
   sku                             = "PerGB2018"

@@ -116,6 +116,22 @@ mock_provider "null" {}
 mock_provider "time" {}
 mock_provider "tls" {}
 
+# The module reads the API server's address from the subnet after the cluster
+# update; give the mock subnet one.
+override_data {
+  target = data.azapi_resource_action.api_server_subnet[0]
+  values = {
+    output = {
+      properties = {
+        ipConfigurations = [{
+          id         = "/subscriptions/00000000-0000-0000-0000-000000000003/resourceGroups/mc/providers/Microsoft.Network/loadBalancers/kube-apiserver/frontendIPConfigurations/kube-apiserver-frontend"
+          properties = { privateIPAddress = "10.0.134.4" }
+        }]
+      }
+    }
+  }
+}
+
 variables {
   environment_name     = "egress-fw-test"
   location             = "eastus2"

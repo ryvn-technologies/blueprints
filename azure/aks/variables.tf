@@ -365,6 +365,18 @@ variable "existing_vnet_id" {
   }
 }
 
+variable "convert_to_api_server_vnet_integration" {
+  description = "Convert an existing cluster to API Server VNet Integration. The conversion reimages every node once and cannot be undone. A new cluster starts with the integration, so it does not need this."
+  type        = bool
+  default     = false
+  nullable    = false
+
+  validation {
+    condition     = !var.convert_to_api_server_vnet_integration || local.api_server_vnet_integration_supported || local.api_server_vnet_integration_active
+    error_message = "API Server VNet Integration is not available for this cluster: the VNet is smaller than /21, the region is Qatar Central, or the existing VNet is encrypted."
+  }
+}
+
 variable "redis_private_dns_zone_link_name" {
   description = "Name of the virtual network link from the privatelink.redis.azure.net private DNS zone to the VNet. Defaults to \"<vnet name>-redis-dns-link\". Changing it replaces the link."
   type        = string

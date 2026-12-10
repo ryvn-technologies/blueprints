@@ -63,6 +63,8 @@ Use an owner-approved, deployment-specific activation and rollback procedure; pr
   custom subscription-scoped role), external-dns (public and private zones
   separately) and cert-manager, each federated to its in-cluster service
   account.
+- **Agent runners** install the Ryvn agent from the system node pool's subnet
+  using a dedicated resource group and managed identity.
 - **Control-plane logs**: a Log Analytics workspace and an AKS diagnostic setting
   collect `kube-apiserver`, `kube-controller-manager`, `kube-scheduler`,
   `cluster-autoscaler`, `guard`, and full `kube-audit` logs automatically.
@@ -87,6 +89,7 @@ Use an owner-approved, deployment-specific activation and rollback procedure; pr
 | `network_plugin_mode` | `overlay` or `flat`; changing it replaces the cluster | `"overlay"` |
 | `pod_cidr` | Pod range in overlay mode | `"192.168.0.0/16"` |
 | `existing_vnet_id` | Carve subnets inside an existing VNet | `null` |
+| `convert_to_api_server_vnet_integration` | Convert an existing cluster to API Server VNet Integration, see [API server connectivity](#api-server-connectivity) | `false` |
 | `redis_private_dns_zone_link_name` | Name of the Redis private DNS zone VNet link; changing it replaces the link | `null` (`<vnet name>-redis-dns-link`) |
 | `existing_route_table_id` | Associate node subnets with an existing route table and use UDR egress | `null` |
 | `aks_node_pools` | Node pool overrides, merged with the defaults | `{}` |
@@ -264,12 +267,59 @@ from the repository root after `terraform init -backend=false` in this module.
 It checks the actual upstream node-pool resource plans and input validation with
 mock providers.
 
+## Agent runner
+
+Environments provisioned with workload OIDC can install or repair the Ryvn
+agent from a VM inside the VNet. Each install uses the system node pool's
+subnet, zones and VM size. Choose an x86 system pool size that supports
+Trusted Launch so the runner can boot its Azure Linux 3 Gen2 image.
+
+Terraform creates the `runner-<cluster>` resource group and a managed identity
+of the same name. The VM signs in to AKS with that identity, which has
+`Azure Kubernetes Service RBAC Cluster Admin` on its cluster. The separate
+provisioning identity gets the `runner-machines-<id>` role on the runner
+resource group. It creates the VM and its network interface without a public
+IP. Azure creates the OS disk with the VM. At the end of the install, the
+provisioner deletes the VM and cleans up its network interface and disk.
+
+### API server connectivity
+
+On eligible clusters, AKS exposes the API server on an internal load balancer.
+The nodes and runner reach it through a delegated subnet in the first `/28` of
+infrastructure slot 6. Terraform reads the address AKS assigns to that load
+balancer from the subnet's IP configurations into `cluster.api_server_private_ip`,
+which needs only the provisioning identity's existing subnet read. The
+control-plane identity, `aks-<environment>-identity`, has Network Contributor
+on the VNet. The public endpoint also remains available.
+
+Compact VNets (`/22` to `/24`) have no room for slot 6, Qatar Central does not
+offer API Server VNet Integration, and AKS does not support it in an existing
+VNet with VNet encryption enabled for the module's VM sizes. In these cases,
+`cluster.api_server_private_ip` is null and the runner connects through the
+cluster's public FQDN. A cluster that has the integration keeps it, also when
+its VNet is encrypted later.
+[AKS regional availability](https://learn.microsoft.com/en-us/azure/aks/api-server-vnet-integration#availability),
+[limitations](https://learn.microsoft.com/en-us/azure/aks/api-server-vnet-integration#limitations)
+
+**A new cluster starts with the integration. An existing cluster keeps its
+public path until `convert_to_api_server_vnet_integration` is `true`.** The
+next apply then enables VNet Integration in place. The conversion is one-way
+and reimages each node once, in about 20 minutes; no stop and start is needed.
+If the conversion apply fails, or a later plan warns that AKS reports the
+cluster as `Failed`, run
+`az aks update --resource-group <group> --name <cluster> --yes` to finish the
+operation, then apply again. Without the variable, an existing cluster's next
+apply only switches the control-plane identity, in place.
+[AKS conversion procedure](https://learn.microsoft.com/en-us/azure/aks/api-server-vnet-integration#convert-an-existing-aks-standard-cluster-to-api-server-vnet-integration)
+
 ## Outputs
 
-`cluster` (name, endpoint, CA data, OIDC issuer and node resource group),
+`cluster` (ID, name, endpoint, CA data, OIDC issuer and location),
 `vnet`, `resource_group`, `subscription`, `public_domain`, `internal_domain`,
-`outbound_ips`, and the client IDs of the Ryvn agent, external-dns and
-cert-manager identities. `additional_subnet_groups` lists active allocated
+`outbound_ips`, `runner` (the runner VM's resource group, location, subnet,
+zones, VM size, managed identity, image and optional private API server
+endpoint), and the client IDs of the Ryvn agent, external-dns and cert-manager
+identities. `additional_subnet_groups` lists active allocated
 subnets even with the firewall disabled; `egress_firewall` reports enabled
 status, protected attachments, native Azure references and effective rules.
 
