@@ -17,12 +17,13 @@ not a deterministic CI gate or guaranteed detection.
 
 ## Provisioner permissions
 
-Environments provisioned by this module run under the least-privilege role in
-`permissions/provisioner-role.yaml`. A change that makes Terraform call a new cloud API
-must grant it in the same PR; otherwise every environment on that role fails its
-next plan/apply with `PERMISSION_DENIED` / `403`.
+Environments provisioned by this module run under a least-privilege custom role
+configured by the permissions in Ryvn's GCP setup script.
+A change that makes Terraform call a new cloud API must grant it in the same change;
+otherwise every environment on that role fails its next plan/apply with
+`PERMISSION_DENIED` / `403`.
 
-Flag the PR if `permissions/provisioner-role.yaml` is unchanged and it:
+Flag the PR if the permissions in Ryvn's GCP setup script are unchanged and it:
 
 - Adds a `resource` or `data` block of a type not already used in this module.
 - Sets a previously unset argument on an upstream module or provider resource.
@@ -35,5 +36,5 @@ Flag the PR if `permissions/provisioner-role.yaml` is unchanged and it:
 Reads count too: refresh runs on every plan, so the read/get/describe action is
 required even for a no-op.
 
-When the role changes, also update `permissions/README.md` and `permissions/permissions_test.go`. The PR description should note that existing
-accounts on the narrowed role must re-run the setup script before applying.
+When the role changes, the PR description should note that existing accounts on
+the narrowed role must re-run the setup script before applying.

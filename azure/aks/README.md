@@ -174,7 +174,7 @@ Every assignment scope is limited to the deployment subscription or its descenda
 even if the provisioner has broader Azure authority. The provisioner needs permission to
 read the selected role definition. Cross-subscription or management-group grants must be
 managed separately by an administrator of the target scope. Switching to pre-created roles
-does not automatically narrow that provisioner role; see [Provisioner permissions](permissions/README.md#iam-write-actions-and-how-to-bound-them).
+does not automatically narrow that provisioner role.
 
 Review the Terraform plan before applying an override. State moves preserve existing role
 and assignment identities for unchanged defaults. An assignments-only override removes
@@ -334,15 +334,14 @@ and details are recorded.
 The workspace belongs to the environment lifecycle. A long-term archive must
 be managed separately if its logs need to outlive environment deletion.
 Container Insights, workload collection, and metrics are unchanged. Before
-upgrading an existing environment, update its provisioner role and register the
-logging providers as described in [Provisioner permissions](permissions/README.md).
+upgrading an existing environment, re-run Ryvn's Azure setup script to update its
+provisioner role and register the logging providers.
 
 ## Provisioner Permissions
 
-The identity that applies this module needs the custom role in
-`permissions/provisioner-role.json` at subscription scope, and nothing broader.
-`permissions/README.md` explains how the role was derived and what each group
-of actions is for. Kubernetes local accounts are disabled on the cluster, so the
+The identity that applies this module needs the least-privilege custom role
+rendered by Ryvn's Azure setup script at subscription scope, and nothing broader.
+Kubernetes local accounts are disabled on the cluster, so the
 module exports no kubeconfig or client certificate; every client, including the
 provisioner during agent bootstrap, authenticates to the API server with an
 Entra token evaluated by Azure RBAC for Kubernetes.

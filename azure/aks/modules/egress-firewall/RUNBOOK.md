@@ -23,16 +23,14 @@ fixture IDs and historical retries belong in the internal validation report.
    Private-only ingress may leave AppGW disabled. ExternalDNS remains the DNS
    owner; cutover follows gateway reconciliation. Check actual backend readiness
    separately and use the approved AppGW rollout procedure for any applied Terraform DNS handoff.
-5. Publish/register the Terraform module and updated Azure platform blueprint,
-   and deploy an orchestrator release containing the embedded Azure role JSON.
-   Update the subscription's existing role before activation; the running hub does
-   not pick up permission changes from a Terraform merge. A role-only update avoids
-   rotating the secret-backed provisioner's credentials; full setup reruns rotate
-   that password. Check Network/Insights/OperationalInsights provider registration.
-   See the [permissions guide](../../permissions/README.md). Preserve
-   backend/state recovery access and an Azure management-plane break-glass identity
-   independent of cluster connectivity. Choose an owner for policy review and
-   drift/log monitoring.
+5. Publish/register the Terraform module, updated Azure platform blueprint, and
+   updated permissions in Ryvn's Azure setup script. Update the subscription's
+   existing role before activation using Ryvn's Azure setup script. A role-only
+   update avoids rotating the secret-backed provisioner's credentials; full setup
+   reruns rotate that password. Check Network/Insights/OperationalInsights
+   provider registration. Preserve backend/state recovery access and an Azure
+   management-plane break-glass identity independent of cluster connectivity.
+   Choose an owner for policy review and drift/log monitoring.
 
 ## Plan and apply
 

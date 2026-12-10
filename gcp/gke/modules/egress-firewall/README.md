@@ -210,9 +210,8 @@ traffic acceptance.
    implementation; do not infer availability from a version or channel name.
    Snapshot configuration, policy objects, workload/gateway/agent/collector
    health, actual ranges, zones, routes, NAT allocation ID and observed egress IP.
-2. Inventory required domains and relevant Google APIs. Check the
-   [provisioner permissions/API reference](../../permissions/README.md) and
-   [custom role](../../permissions/provisioner-role.yaml), including Network Security
+2. Inventory required domains and relevant Google APIs. Check the provisioner
+   custom role rendered by Ryvn's GCP setup script, including Network Security
    and Certificate Authority API enablement/service-agent requirements. Do not
    assume an Owner-backed test establishes least-privilege readiness.
 3. Review the full Ryvn Terraform task plan and required approvals. Reject

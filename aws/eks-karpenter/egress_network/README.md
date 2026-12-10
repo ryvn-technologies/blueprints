@@ -319,9 +319,8 @@ What AWS-managed controls do and do not cover here:
 
 Lifecycle: first create is a single apply (network before cluster; the Cilium
 bootstrap's image pulls transit the firewall). Adding an AZ or destroying
-requires `change_protection = false` in a preceding apply; the shipped
-provision/deprovision policies (`infra/perms/aws/permissions`, mirrored to
-`repos/environments/aws-eks-byoc/permissions`) carry the
+requires `change_protection = false` in a preceding apply; the permissions in
+Ryvn's AWS setup script carry the
 `network-firewall:Update*Protection`, `AssociateSubnets`/`DisassociateSubnets`,
 `ListRuleGroups` (the provider lists rule groups while creating the policy) and
 `ec2:ReplaceRoute` actions this needs, so it does not depend on an admin
