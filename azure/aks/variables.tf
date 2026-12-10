@@ -199,6 +199,12 @@ variable "environment_name" {
   default     = "dev"
 }
 
+variable "subscription_id" {
+  type        = string
+  description = "Azure subscription ID the environment is provisioned in. Supplied by Ryvn."
+  default     = null
+}
+
 variable "cluster_bootstrap_perms" {
   type        = bool
   default     = false
