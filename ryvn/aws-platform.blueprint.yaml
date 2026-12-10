@@ -56,7 +56,7 @@ spec:
   - name: customNodeClasses
     type: string
     default: ''
-    description: Define custom Karpenter EC2NodeClasses with specific AMIs, block device mappings, or instance store policies. Merged with the default node class; diskSize no longer applies when set. Provide as YAML.
+    description: Define custom Karpenter EC2NodeClasses with specific AMIs, block device mappings, instance store policies, or image garbage collection thresholds. Merged with the default node class; diskSize no longer applies when set. Provide as YAML.
     displayName: Custom Node Classes
     multiline: true
   - name: capacityBuffers
