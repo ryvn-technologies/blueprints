@@ -146,7 +146,7 @@ Set `enableViewerMtls` to make CloudFront validate client certificates against a
 
 ## WAF
 
-By default the blueprint creates a CloudFront-scoped WebACL with four AWS managed rule groups in count mode: matches are recorded but nothing is blocked. Review the counts, then move a group to `block`. Set every group to `disabled` and leave `ipAllowList` and `wafAdditionalRules` empty to skip the WebACL entirely.
+By default the blueprint creates a CloudFront-scoped WebACL with four AWS managed rule groups in count mode: matches are recorded but nothing is blocked. Review the counts, then move a group to `block`. Set every group to `disabled`, leave `ipAllowList` and `wafAdditionalRules` empty, and keep `wafDefaultAction` at `allow` to skip the WebACL entirely.
 
 | Input | Default | Notes |
 |------|---------|-------|
@@ -155,7 +155,9 @@ By default the blueprint creates a CloudFront-scoped WebACL with four AWS manage
 | `wafAmazonIpReputationAction` | `count` | Sources AWS links to bots, DDoS, or scanning. |
 | `wafAnonymousIpAction` | `count` | VPNs, proxies, Tor, and hosting providers that hide the caller. |
 | `wafAdditionalRules` | empty | More WAF rules as a YAML list. See [wafAdditionalRules](#wafadditionalrules). |
-| `ipAllowList` | `[]` | CIDR blocks allowed to reach CloudFront. Empty allows all sources. IPv4 and IPv6 may be mixed. |
+| `ipAllowList` | `[]` | CIDR blocks allowed to reach CloudFront. IPv4 and IPv6 may be mixed. |
+| `wafDefaultAction` | `allow` | Action to perform when no terminating rule (Allow or Block) matches; Count rules do not stop evaluation. |
+| `wafRedactedHeaders` | `[]` | More request headers to redact, such as `x-api-key`. `authorization` and `cookie` are always redacted. See [wafRedactedHeaders](#wafredactedheaders). |
 
 Setting `ipAllowList` flips the WebACL's default action to block and appends the allow rules after all other rules, so:
 
@@ -202,6 +204,16 @@ To change one of those groups, set its input to `disabled` and add the group her
 ```
 
 AWS ignores a rule action override whose name doesn't exactly match a rule in the group, including case, so check names against the [AWS managed rule groups list][aws-managed-rules]. A rule with an `allow` action stops evaluation, so requests it matches skip `ipAllowList`. Rules that reference other AWS resources by ARN, such as IP sets or regex pattern sets, need those resources to exist already.
+
+### wafRedactedHeaders
+
+Lists more request headers whose values AWS WAF replaces with `REDACTED` in WAF logs and sampled requests, through [web ACL data protection][aws-waf-data-protection]. `authorization` and `cookie` are always redacted, and listing them again is fine. Logging does not need to be enabled.
+
+```yaml
+- x-api-key
+```
+
+The list applies to the WebACL this blueprint creates and does not create one on its own. It changes what AWS WAF records from then on, so log objects already delivered keep their values.
 
 To attach a WebACL you manage elsewhere, set `webAclArn` to a CloudFront-scoped (`us-east-1`, `global/webacl/…`) ARN. It replaces the rule inputs above, since CloudFront accepts one WebACL per distribution.
 
@@ -357,5 +369,6 @@ wafv2:UpdateWebACL
 [aws-compression]: https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/ServingCompressedFiles.html
 [aws-quotas]: https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/cloudfront-limits.html
 [aws-waf-logging]: https://docs.aws.amazon.com/waf/latest/developerguide/logging-s3.html
+[aws-waf-data-protection]: https://docs.aws.amazon.com/waf/latest/developerguide/data-protection-masking.html
 [aws-ss-wafv2]: https://github.com/aws-ss/terraform-aws-wafv2/tree/v4.2.0/examples
 [aws-managed-rules]: https://docs.aws.amazon.com/waf/latest/developerguide/aws-managed-rule-groups-list.html
