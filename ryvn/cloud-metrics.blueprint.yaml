@@ -31,16 +31,19 @@ spec:
     and allowlist must admit a resource before its series reach Mimir.
   displayName: Cloud Metrics
   inputs:
-    # Hub-managed: the cloud-metrics ensure runnable upserts the rendered
-    # allowlist fragment here and reconciles, so blueprint updates never fight
-    # the value it owns. Hidden because it is not a user-facing setting.
+    # Hub-managed system input: only the cloud-metrics ensure runnable sets
+    # the rendered allowlist fragment here, then reconciles, so blueprint
+    # updates and Git sync never fight the value it owns, and customers can't
+    # see or change it.
     - name: configAlloy
       type: string
       default: ""
       description: Rendered discovery fragment the collector's own ConfigMap carries. Managed by the hub — do not edit by hand.
       hidden: true
-    # Hub-managed: the render's union of monitored scope ids across
-    # admitted targets — GCP project ids / Azure subscription ids the
+      generated:
+        type: system
+    # Hub-managed system input: the render's union of monitored scope ids
+    # across admitted targets — GCP project ids / Azure subscription ids the
     # identity child's reader bindings cover, so reads are confined to
     # exactly the scopes the environment declared.
     - name: monitoredIds
@@ -48,6 +51,8 @@ spec:
       default: []
       description: Provider scope ids (GCP projects, Azure subscriptions) the identity child grants read on. Managed by the hub — do not edit by hand.
       hidden: true
+      generated:
+        type: system
     # User-owned collection policy (native-collection design): keyed by
     # provider, then family. Omitted or {} resolves to the reviewed
     # defaults for every supported family (aws: rds, elasticache; gcp:
