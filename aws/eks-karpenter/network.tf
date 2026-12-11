@@ -547,6 +547,39 @@ resource "terraform_data" "byo_subnet_lists_require_workload" {
   }
 }
 
+# Split layout is only valid for a Ryvn-provisioned VPC without features whose
+# address math assumes the standard layout.
+resource "terraform_data" "split_layout_validation" {
+  count = local.split_layout ? 1 : 0
+
+  lifecycle {
+    precondition {
+      condition     = !local.byo_enabled
+      error_message = "subnet_layout = \"split\" can only be used with a Ryvn-provisioned VPC (existing_vpc_id must not be set)."
+    }
+
+    precondition {
+      condition     = var.workload_subnets_per_az == 1
+      error_message = "subnet_layout = \"split\" cannot be used with workload_subnets_per_az > 1."
+    }
+
+    precondition {
+      condition     = !var.enable_transit_gateway_subnets && length(var.transit_gateway_subnets) == 0
+      error_message = "subnet_layout = \"split\" cannot be used with transit gateway subnets."
+    }
+
+    precondition {
+      condition     = !var.egress_firewall.enabled
+      error_message = "subnet_layout = \"split\" cannot be used with egress_firewall.enabled = true."
+    }
+
+    precondition {
+      condition     = length(var.additional_subnet_groups) == 0
+      error_message = "subnet_layout = \"split\" cannot be used with additional_subnet_groups."
+    }
+  }
+}
+
 # ----------------------------------------------------------------------------
 # Carved subnets
 # ----------------------------------------------------------------------------
@@ -749,7 +782,9 @@ locals {
   )
 
   control_plane_subnet_ids = local.byo_subnets_enabled ? [for s in local.byo_provided_control_plane : s.id] : (
-    local.byo_enabled ? aws_subnet.byo_control_plane[*].id : flatten(module.vpc[*].intra_subnets)
+    local.byo_enabled ? aws_subnet.byo_control_plane[*].id : (
+      local.split_layout ? flatten(module.vpc[*].private_subnets) : flatten(module.vpc[*].intra_subnets)
+    )
   )
 
   default_security_group_id = local.byo_enabled ? one(data.aws_security_group.existing_default[*].id) : one(module.vpc[*].default_security_group_id)
