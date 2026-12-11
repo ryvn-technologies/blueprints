@@ -3,7 +3,6 @@ kind: Blueprint
 metadata:
   name: base-platform
 spec:
-  version: 0.11.0
   description: |
     The shared Ryvn platform layer installed on every managed and pre-provisioned cluster. Installs the Ryvn agent (optional, controlled by Ryvn), KEDA for event-driven pod scaling (optional), and optional observability components — Ryvn's observability collector (Grafana Alloy-based) and kube-state-metrics in the `observability` namespace.
 
