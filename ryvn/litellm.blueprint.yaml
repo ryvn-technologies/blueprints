@@ -102,6 +102,7 @@ spec:
         {{- end }}
         image:
           repository: ghcr.io/berriai/litellm
+          tag: "1.113.0"
         resources:
           requests:
             cpu: 250m
