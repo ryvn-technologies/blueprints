@@ -46,9 +46,9 @@ module "vpc" {
   name            = "ryvn-${var.environment_name}-vpc"
   cidr            = var.vpc_cidr
   azs             = local.azs
-  private_subnets = [for k, v in local.azs : cidrsubnet(var.vpc_cidr, 4, k)]
-  public_subnets  = [for k, v in local.azs : cidrsubnet(var.vpc_cidr, 8, k + 48)]
-  intra_subnets   = [for k, v in local.azs : cidrsubnet(var.vpc_cidr, 8, k + 52)]
+  private_subnets = local.vpc_private_subnets
+  public_subnets  = local.vpc_public_subnets
+  intra_subnets   = local.vpc_intra_subnets
 
   enable_nat_gateway     = !local.firewall_enabled
   single_nat_gateway     = !local.firewall_enabled
@@ -182,6 +182,34 @@ data "aws_subnets" "workload_subnets_above_count" {
   }
 }
 
+# Rejects a subnet_layout mismatch before module.vpc plans subnet replacement.
+# Filtered by the Cluster tag instead of the VPC ID so it works before the VPC exists.
+data "aws_subnets" "cluster_existing" {
+  count = local.byo_enabled ? 0 : 1
+
+  filter {
+    name   = "tag:Cluster"
+    values = [local.cluster_name]
+  }
+}
+
+data "aws_subnet" "cluster_existing" {
+  for_each = toset(flatten(data.aws_subnets.cluster_existing[*].ids))
+  id       = each.value
+
+  lifecycle {
+    postcondition {
+      condition = (
+        contains(local.layout_allowed_subnet_cidrs, self.cidr_block) ||
+        (!local.split_layout && contains(values(local.additional_workload_subnets)[*].cidr_block, self.cidr_block) && try(self.tags["kubernetes.io/role/elb"], "") != "1") ||
+        (!local.split_layout && contains(keys(coalesce(self.tags, {})), "ryvn.ai/workload-subnet-group")) ||
+        (!local.split_layout && try(self.tags["Type"], "") == "TransitGateway")
+      )
+      error_message = "Existing cluster subnet ${self.id} (${self.cidr_block}) does not match subnet_layout = \"${var.subnet_layout}\". Set subnet_layout to \"${local.split_layout ? "standard" : "split"}\" to keep the existing VPC and subnets."
+    }
+  }
+}
+
 # Local values
 locals {
   # Raw cluster name before length optimization
@@ -194,7 +222,28 @@ locals {
     36
   )
 
-  azs = slice(data.aws_availability_zones.available.names, 0, 3)
+  split_layout = var.subnet_layout == "split"
+
+  azs = local.split_layout && !local.byo_enabled && !local.firewall_enabled ? data.aws_availability_zones.available.names : slice(data.aws_availability_zones.available.names, 0, 3)
+
+  # Split layout divides the VPC CIDR into two halves (low private, high public)
+  # and targets /21 subnets while keeping at least 4 subnets per half.
+  split_private_vpc_cidr = cidrsubnet(var.vpc_cidr, 1, 0)
+  split_public_vpc_cidr  = cidrsubnet(var.vpc_cidr, 1, 1)
+  split_subnet_newbits   = min(4, max(2, 21 - (tonumber(split("/", var.vpc_cidr)[1]) + 1)))
+
+  vpc_private_subnets = local.split_layout ? [
+    for idx, _ in local.azs : cidrsubnet(local.split_private_vpc_cidr, local.split_subnet_newbits, idx)
+  ] : [for k, _ in local.azs : cidrsubnet(var.vpc_cidr, 4, k)]
+
+  vpc_public_subnets = local.split_layout ? [
+    for idx, _ in local.azs : cidrsubnet(local.split_public_vpc_cidr, local.split_subnet_newbits, idx)
+  ] : [for k, _ in local.azs : cidrsubnet(var.vpc_cidr, 8, k + 48)]
+
+  vpc_intra_subnets = local.split_layout ? [] : [
+    for k, _ in local.azs : cidrsubnet(var.vpc_cidr, 8, k + 52)
+  ]
+
   # Auto-calculate Transit Gateway subnets if enabled but no custom CIDRs provided
   # Uses /28 subnets (16 IPs, 14 usable) starting from netnum 4080 to avoid conflicts
   # Existing allocations: 0-2 (private /20), 48-50 (public /24), 52-54 (intra /24)
@@ -206,7 +255,7 @@ locals {
   tgw_subnets = length(var.transit_gateway_subnets) > 0 ? var.transit_gateway_subnets : local.auto_tgw_subnets
 
   # Of the VPC's 16 equal blocks, module.vpc uses 0-3 and auto TGW subnets sit in 15, so 4-12 are free.
-  additional_workload_subnet_slots = flatten([
+  additional_workload_subnet_slots = local.split_layout ? [] : flatten([
     for n in range(2, 5) : [
       for k, az in local.azs : {
         key               = "${az}-${n}"
@@ -223,6 +272,15 @@ locals {
   workload_subnet_cidrs_above_count = local.byo_enabled ? [] : [
     for slot in local.additional_workload_subnet_slots : slot.cidr_block if slot.position_in_az > var.workload_subnets_per_az
   ]
+
+  layout_allowed_subnet_cidrs = concat(
+    local.vpc_private_subnets,
+    local.vpc_public_subnets,
+    local.vpc_intra_subnets,
+    local.split_layout ? [] : local.tgw_subnets,
+    local.split_layout ? [] : values(local.egress_nat_subnet_cidrs),
+    local.split_layout ? [] : values(local.egress_firewall_subnet_cidrs),
+  )
 
   partition = data.aws_partition.current.partition
 
