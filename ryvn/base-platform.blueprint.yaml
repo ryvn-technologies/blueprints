@@ -3,8 +3,9 @@ kind: Blueprint
 metadata:
   name: base-platform
 spec:
+  version: 0.11.0
   description: |
-    The shared Ryvn platform layer installed on every managed and pre-provisioned cluster. Installs the Ryvn agent (optional, controlled by Ryvn), KEDA for event-driven pod scaling, Ryvn's observability collector (Grafana Alloy-based) in the `observability` namespace, and kube-state-metrics.
+    The shared Ryvn platform layer installed on every managed and pre-provisioned cluster. Installs the Ryvn agent (optional, controlled by Ryvn), KEDA for event-driven pod scaling (optional), and optional observability components — Ryvn's observability collector (Grafana Alloy-based) and kube-state-metrics in the `observability` namespace.
 
     Provider platform blueprints (aws/gcp/azure-platform) compose this blueprint as a nested child; pre-provisioned ("Other" / existing-cluster) environments install it directly as their platform blueprint.
   displayName: Ryvn Base Platform
@@ -16,27 +17,36 @@ spec:
     description: Configure infrastructure permissions for the Ryvn Agent within this environment.
     displayName: Infrastructure Permissions
   inputs:
+  - name: observability
+    type: boolean
+    default: true
+    description: Send logs and metrics from this environment to Ryvn. When off, Ryvn's collector and kube-state-metrics aren't installed.
+    displayName: Enable Observability
+    group: observability
   - name: logs
     type: boolean
     default: true
+    condition: '{{ input "observability" }}'
     description: Collect and forward workload logs.
     displayName: Enable Log Collection
     group: observability
   - name: logRedaction
     type: boolean
     default: false
+    condition: '{{ input "observability" }}'
     description: Strip sensitive data (emails, tokens, etc.) from logs before they leave the cluster. Define patterns below.
     displayName: Enable Log Redaction
     group: observability
   - name: redactionPatterns
     type: array
-    condition: '{{ input "logRedaction" }}'
+    condition: '{{ and (input "observability") (input "logRedaction") }}'
     description: Regex patterns matching sensitive data to redact from logs. Each match is replaced with [REDACTED].
     displayName: Log Redaction Patterns
     group: observability
   - name: metrics
     type: boolean
     default: true
+    condition: '{{ input "observability" }}'
     description: Collect and forward Prometheus metrics from your cluster to Ryvn's observability backend.
     displayName: Enable Metrics Collection
     group: observability
@@ -149,6 +159,7 @@ spec:
           operator: Exists
   - service: ryvn-collector
     namespace: observability
+    condition: '{{ input "observability" }}'
     config: |
       # Alloy chart configuration
       alloy:
@@ -204,6 +215,7 @@ spec:
       installationId: '{{ .ryvn.installation.id }}'
   - service: kube-state-metrics
     namespace: observability
+    condition: '{{ input "observability" }}'
     config: |
       metricLabelsAllowlist:
         - nodes=[ryvn.app/node-group-name,schedule-group,karpenter.sh/nodepool,node.kubernetes.io/instance-type,eks.amazonaws.com/nodegroup]
