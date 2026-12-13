@@ -139,6 +139,7 @@ on an existing environment it is a reviewed maintenance event, not a toggle.
 | `public_root_domain` / `internal_root_domain` | Domains for the Route 53 zones | required |
 | `cluster_version` | EKS Kubernetes version. On an existing cluster the plan fails if it skips a minor version or changes the major version, and keeps the current version if it is lower | `"1.35"` |
 | `vpc_cidr` | CIDR for the VPC when the module creates it | `"10.0.0.0/16"` |
+| `subnet_layout` | Subnet layout for a Ryvn-provisioned VPC: `"standard"` (3 AZs, `/20` private, `/24` public and intra, control plane on intra) or `"split"` (all available AZs, VPC split into two halves for private and public subnets, no intra subnets, control plane on private). `"split"` cannot be combined with `existing_vpc_id`, `workload_subnets_per_az > 1`, transit gateway subnets, `egress_firewall.enabled`, or `additional_subnet_groups` | `"standard"` |
 | `workload_subnets_per_az` | Cluster workload subnets per AZ (1–4); raise it to add node/pod IP capacity inside the cluster's discovery, routing and policy | `1` |
 | `existing_vpc_id` | Provision into an existing VPC | `null` |
 | `existing_workload_subnet_ids` | Run nodes in pre-existing subnets, creating no topology | `[]` |

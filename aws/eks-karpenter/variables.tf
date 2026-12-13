@@ -54,6 +54,18 @@ variable "vpc_cidr" {
   default     = "10.0.0.0/16"
 }
 
+variable "subnet_layout" {
+  description = "Subnet layout for a Ryvn-provisioned VPC: \"standard\" (3 AZs, /20 private, /24 public and intra subnets, control plane on intra) or \"split\" (all available AZs, VPC CIDR split into two halves for private and public subnets, no intra subnets, control plane on private)."
+  type        = string
+  default     = "standard"
+  nullable    = false
+
+  validation {
+    condition     = contains(["standard", "split"], var.subnet_layout)
+    error_message = "subnet_layout must be \"standard\" or \"split\"."
+  }
+}
+
 variable "egress_firewall" {
   description = "Optional managed VPC default-deny egress. Disabled mode retains the existing network. Enabled mode requires cni = cilium. policies[*].domain_allow is a map of named rules: a non-empty set of bare DNS names (exact, or a leading *. suffix), protocol https (TLS on 443, matched on SNI) or http (plain HTTP on 80, matched on Host), and optional destination_ports defaulting to that port; v1 accepts only https+443 and http+80. Any other destination needs a named network_allow entry (IPv4 CIDRs, protocol, destination ports, reason). change_protection sets AWS Network Firewall's native delete/subnet-change protection only."
   type = object({
