@@ -43,3 +43,18 @@ resource "google_dns_record_set" "caa" {
     "0 issue \"pki.goog\""
   ]
 }
+
+moved {
+  from = google_dns_managed_zone.internal
+  to   = google_dns_managed_zone.internal[0]
+}
+
+moved {
+  from = google_dns_managed_zone.public
+  to   = google_dns_managed_zone.public[0]
+}
+
+moved {
+  from = google_dns_record_set.caa
+  to   = google_dns_record_set.caa[0]
+}

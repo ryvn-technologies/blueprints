@@ -124,6 +124,15 @@ variable "node_pools" {
     ])
     error_message = "node_pools location_policy must be BALANCED or ANY."
   }
+  validation {
+    condition = alltrue([
+      for pool_name, pool in var.node_pools : !(
+        try(length(pool.labels) > 0, false) &&
+        try(length(var.node_pools_labels[pool_name]) > 0, false)
+      )
+    ])
+    error_message = "Do not set labels for the same pool in both node_pools.<pool>.labels and node_pools_labels."
+  }
 }
 
 variable "node_pools_labels" {

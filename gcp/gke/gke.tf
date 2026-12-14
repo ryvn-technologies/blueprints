@@ -75,11 +75,24 @@ locals {
     )
   ]
 
+  inline_node_pools_labels = {
+    for pool_name, config in var.node_pools : pool_name => config.labels
+    if try(length(config.labels) > 0, false)
+  }
+
+  user_node_pools_labels = merge(
+    {
+      for pool_name, user_labels in var.node_pools_labels : pool_name => user_labels
+      if try(length(user_labels) > 0, false)
+    },
+    local.inline_node_pools_labels,
+  )
+
   # Merge default labels with user-provided labels (nested merge)
   node_pools_labels = merge(
     local.default_node_pools_labels,
     {
-      for pool_name, user_labels in var.node_pools_labels : pool_name => merge(
+      for pool_name, user_labels in local.user_node_pools_labels : pool_name => merge(
         try(local.default_node_pools_labels[pool_name], {}),
         user_labels
       )
@@ -165,8 +178,10 @@ module "gke" {
   # Private cluster configuration
   enable_private_nodes = true
   # The provider toggles this in place, so existing clusters pick it up on their next apply.
-  enable_private_endpoint    = true
-  dns_allow_external_traffic = local.dns_allow_external_traffic
+  enable_private_endpoint = true
+  # GKE rejects enabling private_endpoint while GCP public CIDR access is on.
+  gcp_public_cidrs_access_enabled = false
+  dns_allow_external_traffic      = local.dns_allow_external_traffic
 
   # `DATAPATH_PROVIDER_UNSPECIFIED` is both our default and the upstream
   # module's, so an environment that does not set this stays unchanged.
@@ -540,6 +555,11 @@ resource "google_service_account" "ryvn_agent" {
   account_id   = "ryvn-agent-${random_id.ryvn_agent.hex}"
   display_name = "Ryvn Agent Service Account - ${var.environment}"
   project      = var.project_id
+
+  lifecycle {
+    # Keep the account an environment already has.
+    ignore_changes = [account_id]
+  }
 }
 
 # Allow the Kubernetes ServiceAccount to impersonate the GCP ServiceAccount
@@ -585,6 +605,16 @@ resource "google_tags_tag_value" "cloudsql_managed" {
   parent      = google_tags_tag_key.cloudsql_managed.id
   short_name  = "true"
   description = "Provisioned by the Ryvn agent in ${var.environment}"
+}
+
+moved {
+  from = google_tags_tag_key.cloudsql_managed[0]
+  to   = google_tags_tag_key.cloudsql_managed
+}
+
+moved {
+  from = google_tags_tag_value.cloudsql_managed[0]
+  to   = google_tags_tag_value.cloudsql_managed
 }
 
 resource "google_project_iam_custom_role" "ryvn_agent_cloudsql_role" {
@@ -679,6 +709,10 @@ resource "google_service_account" "external_dns" {
   display_name = "External DNS Service Account - ${var.environment}"
   project      = var.project_id
 
+  lifecycle {
+    # Keep the account an environment already has.
+    ignore_changes = [account_id]
+  }
 }
 
 # Allow the Kubernetes ServiceAccount to impersonate the GCP ServiceAccount for external-dns
@@ -707,6 +741,11 @@ resource "google_service_account" "cert_manager" {
   account_id   = "cert-mgr-${random_id.cert_manager.hex}"
   display_name = "Cert Manager Service Account - ${var.environment}"
   project      = var.project_id
+
+  lifecycle {
+    # Keep the account an environment already has.
+    ignore_changes = [account_id]
+  }
 }
 
 resource "google_service_account_iam_binding" "cert_manager_workload_identity" {

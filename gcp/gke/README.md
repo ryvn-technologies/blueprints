@@ -56,6 +56,13 @@ knobs those docs expose.
   cluster has, so it cannot access another cluster. The `runner-*` condition
   covers the project: it names no cluster.
 
+## Node pool labels
+
+Set extra labels on a pool with either `config.node_pools.<pool-name>.labels` or
+the top-level `config.node_pools_labels` map. Both merge with the pool's default
+labels. Do not set labels for the same pool in both inputs; validation rejects
+that configuration.
+
 ## Node pool taints
 
 In the environment configuration, set taints under
@@ -152,8 +159,8 @@ host project setup as Terraform.
 | `subnet_cidr` | Primary subnet range | `"10.0.0.0/17"` |
 | `pod_cidr` / `service_cidr` | Secondary ranges for pods and services | `"192.168.0.0/18"` / `"192.168.64.0/18"` |
 | `existing_network` | Run the cluster in an existing subnet, in this project or a Shared VPC host project. See [existing network](#existing-network) | `null` |
-| `node_pools` | Node pool overrides, merged with the defaults | `{}` |
-| `node_pools_labels` | Extra labels per node pool | `{}` |
+| `node_pools` | Node pool overrides, merged with the defaults (including per-pool `labels` and `taints`) | `{}` |
+| `node_pools_labels` | Extra labels per node pool; cannot be set for a pool that also sets `node_pools.<pool>.labels` | `{}` |
 | `flow_logs` | VPC flow log configuration | enabled, 5s interval, 0.5 sampling |
 | `create_cluster_kms_key` / `existing_cluster_kms_key_name` | Cloud KMS key for Secrets encryption: created here, or bring your own | `true` / `null` |
 | `datapath_provider` | `ADVANCED_DATAPATH` for Dataplane V2; only applied at creation | `"DATAPATH_PROVIDER_UNSPECIFIED"` |
