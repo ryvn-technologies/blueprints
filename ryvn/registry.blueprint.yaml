@@ -300,3 +300,4 @@ spec:
         role: registry-sync
       releaseChannel: stable
   distribution: marketplace-managed
+  promotionPipeline: standard
