@@ -20,7 +20,7 @@ spec:
   - name: legacy
     type: boolean
     default: false
-    description: Use legacy GCP provisioner
+    description: Disable GKE Dataplane V2 for this installation regardless of dataplaneV2.
     hidden: true
   - name: dataplaneV2
     type: boolean
@@ -82,7 +82,6 @@ spec:
     hidden: true
   installations:
   - service: gcp-gke
-    condition: '{{ not (input "legacy") }}'
     config: |
       {{- range $key, $value := .ryvn.env.config }}
       {{- if and (ne $key "datapath_provider") (ne $key "platform_https_domains") (ne $key "environment_id") (ne $key "managed_state_backend_enabled") }}
@@ -90,11 +89,11 @@ spec:
       {{- end }}
       {{- end }}
       {{- with index .ryvn.env.config "datapath_provider" }}
-      {{- if not (input "dataplaneV2") }}
+      {{- if and (not (input "legacy")) (not (input "dataplaneV2")) }}
       datapath_provider: {{ . | toJson }}
       {{- end }}
       {{- end }}
-      {{- if input "dataplaneV2" }}
+      {{- if and (not (input "legacy")) (input "dataplaneV2") }}
       datapath_provider: ADVANCED_DATAPATH
       {{- end }}
       environment_id: {{ .ryvn.env.id | toJson }}
@@ -133,11 +132,6 @@ spec:
       {{- end }}
       {{- end }}
       {{- end }}
-    releaseChannel: stable
-  - service: gcp-gke-legacy
-    condition: '{{ input "legacy" }}'
-    config: |
-      {{ .ryvn.env.config | toYaml }}
     releaseChannel: stable
   - service: ryvn-admission
     namespace: ryvn-system
@@ -279,11 +273,11 @@ spec:
       type: string
       isSecret: false
       # An existing network has no module-owned NAT. Its empty list must resolve to [], not stay pending.
-      from: '{{- if input "legacy" -}}{{ with (serviceInstallation "gcp-gke-legacy").outputs.outbound_ips }}{{ . | toJson }}{{ end }}{{- else -}}{{ $ips := (serviceInstallation "gcp-gke").outputs.outbound_ips | toJson }}{{ if ne $ips "null" }}{{ $ips }}{{ end }}{{- end -}}'
+      from: '{{ $ips := (serviceInstallation "gcp-gke").outputs.outbound_ips | toJson }}{{ if ne $ips "null" }}{{ $ips }}{{ end }}'
     - name: cluster_oidc_issuer_url
       displayName: Cluster OIDC Issuer URL
       description: OIDC issuer URL for Kubernetes service account tokens in this environment.
       type: string
       isSecret: false
-      from: '{{- if input "legacy" -}}{{ with (serviceInstallation "gcp-gke-legacy").outputs.cluster_oidc_issuer_url }}{{ . }}{{ end }}{{- else -}}{{ with (serviceInstallation "gcp-gke").outputs.cluster_oidc_issuer_url }}{{ . }}{{ end }}{{- end -}}'
+      from: '{{ with (serviceInstallation "gcp-gke").outputs.cluster_oidc_issuer_url }}{{ . }}{{ end }}'
   distribution: private
