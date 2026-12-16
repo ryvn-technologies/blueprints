@@ -188,6 +188,10 @@ module "aks" {
   # longer does. A null pod subnet ID passes that check without setting a pod subnet.
   pod_subnet = var.ebpf_data_plane == "cilium" && var.network_plugin_mode == "flat" ? { id = null } : null
 
+  # The archived Azure/aks module still requires overlay or a pod subnet for Cilium, which AKS no
+  # longer does. A null pod subnet ID passes that check without setting a pod subnet.
+  pod_subnet = var.ebpf_data_plane == "cilium" && var.network_plugin_mode == "flat" ? { id = null } : null
+
   # ACNS enables FQDN filtering and network observability for managed Cilium.
   # TODO(NominalTrajectory): set LocalDNS to Disabled on every node pool before moving to Kubernetes 1.37, where AKS
   # enables it by default and pod DNS goes to a node address Ryvn network policy doesn't allow. Needs azurerm local_dns_profile.
