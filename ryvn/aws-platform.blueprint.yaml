@@ -448,6 +448,7 @@ spec:
     namespace: external-dns
     releaseChannel: stable
     config: |
+      sources: [service, ingress, crd]
       provider:
         name: aws
       env:
