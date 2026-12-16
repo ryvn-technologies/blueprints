@@ -19,6 +19,24 @@ spec:
     description: Cilium data plane and network policies, including FQDN filtering.
     hidden: true
     immutable: true
+  - name: keda
+    type: boolean
+    default: true
+    description: Install KEDA for event-driven pod autoscaling. Disable if your cluster already runs its own KEDA.
+    displayName: Enable KEDA
+  - name: kedaTokenAudiences
+    type: array
+    default: []
+    condition: '{{ input "keda" }}'
+    displayName: KEDA Token Audiences
+    description: Allow KEDA to request tokens for each listed service account with the specified audience. Requires KEDA 2.21 or later and existing namespaces. Use one audience per service account.
+    items:
+      type: object
+      required: [namespace, serviceAccountName, audience]
+      properties:
+        namespace: {type: string}
+        serviceAccountName: {type: string}
+        audience: {type: string}
   - name: logs
     type: boolean
     default: true
@@ -284,10 +302,20 @@ spec:
       triggerLoopOnEvent: true
   - service: keda
     namespace: kube-system
+    condition: '{{ input "keda" }}'
     config: |
       tolerations:
         - key: CriticalAddonsOnly
           operator: Exists
+      {{- if input "kedaTokenAudiences" }}
+      permissions:
+        operator:
+          restrict:
+            serviceAccountTokenCreationRoles:
+      {{- end }}
+      {{- range $mapping := input "kedaTokenAudiences" }}
+              - {{ dict "namespace" $mapping.namespace "name" $mapping.serviceAccountName "audience" $mapping.audience | toJson }}
+      {{- end }}
     releaseChannel: stable
   - service: ryvn-collector
     namespace: observability
