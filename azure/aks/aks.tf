@@ -115,8 +115,7 @@ resource "azurerm_user_assigned_identity" "cluster" {
 }
 
 module "aks" {
-  source  = "Azure/aks/azurerm"
-  version = "11.7.0"
+  source = "git::https://github.com/Azure/terraform-azurerm-aks.git?ref=11.7.0"
 
   prefix                          = var.environment_name
   cluster_name                    = local.cluster_name
