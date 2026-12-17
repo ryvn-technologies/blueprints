@@ -137,6 +137,11 @@ spec:
     description: Azure subscription ID the ryvn-agent's Terraform executor targets.
     displayName: Azure Subscription ID
     group: infrastructure
+  - name: useRegistryMirror
+    type: boolean
+    default: false
+    description: Pull Ryvn platform images through Ryvn's registry mirror, for clusters that can't reach Docker Hub.
+    hidden: true
   installations:
   - service: ryvn-agent
     namespace: ryvn-system
@@ -234,6 +239,35 @@ spec:
       organizationId: '{{ .ryvn.env.organizationId }}'
       environmentId: '{{ .ryvn.env.id }}'
       installationId: '{{ .ryvn.installation.id }}'
+      {{- if input "useRegistryMirror" }}
+      image: registry.ryvn.app/docker/ryvn/access-operator
+      {{- end }}
+  - service: access-relay
+    name: ryvn-access-relay
+    namespace: ryvn-system
+    condition: '{{ and (ne (Hub "tunnelUrl") "") (ne (Hub "accessIssuer") "") (ne (Hub "accessJwksUrl") "") }}'
+    config: |
+      targetEnv: '{{ .ryvn.env.name }}'
+      {{- if input "useRegistryMirror" }}
+      image: registry.ryvn.app/docker/ryvn/access-relay
+      {{- end }}
+      credentials:
+        secretName: '{{ k8sSecretName "credentials" }}'
+      hub:
+        apiUrl: {{ Hub "apiUrl" | toJson }}
+        tunnelUrl: {{ Hub "tunnelUrl" | toJson }}
+        issuerUrl: {{ Hub "issuerUrl" | toJson }}
+        projectId: {{ Hub "projectId" | toJson }}
+        accessIssuer: {{ Hub "accessIssuer" | toJson }}
+        accessJwksUrl: {{ Hub "accessJwksUrl" | toJson }}
+      environment:
+        organizationId: '{{ .ryvn.env.orgId }}'
+        id: '{{ .ryvn.env.id }}'
+    serviceUser:
+      credentialType: machine-key
+      enabled: true
+      secretName: credentials
+      role: access-relay
   - service: kube-state-metrics
     namespace: observability
     condition: '{{ input "observability" }}'
