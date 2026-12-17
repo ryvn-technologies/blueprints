@@ -3,7 +3,6 @@ locals {
 }
 
 module "regions" {
-  source                   = "Azure/regions/azurerm"
-  version                  = "0.8.2"
+  source                   = "git::https://github.com/Azure/terraform-azurerm-regions.git?ref=v0.8.2"
   recommended_regions_only = false
 }
